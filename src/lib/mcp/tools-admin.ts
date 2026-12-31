@@ -8,7 +8,6 @@ import { mcpForbidden } from "@/lib/mcp/authz";
 import {
   ASSIGNABLE_ROLES,
   ROLE_LABELS,
-  canAccessAdminPanel,
   canAccessTestsCatalog,
   canAssignRole,
   canManageUsers,
@@ -653,17 +652,3 @@ export async function listTestEvaluations(
 }
 
 /** Períodos de temporada de asistencia. */
-export async function listAttendanceSeasons(ctx: McpAuthContext) {
-  if (!canAccessAdminPanel(ctx.role)) mcpForbidden("Solo administración puede ver las temporadas");
-  const periods = await prisma.attendanceSeasonPeriod.findMany({
-    orderBy: { startDate: "desc" },
-    include: { _count: { select: { sessions: true } } },
-  });
-  return periods.map((p) => ({
-    id: p.id,
-    name: p.name,
-    startDate: dateOnly(p.startDate),
-    endDate: dateOnly(p.endDate),
-    sessions: p._count.sessions,
-  }));
-}
