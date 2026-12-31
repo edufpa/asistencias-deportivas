@@ -70,7 +70,7 @@ import {
   usersSummary,
 } from "@/lib/mcp/tools-admin";
 
-const categoryEnum = z.enum(["SUB10", "SUB12", "SUB14", "SUB16", "SUB18", "OPEN", "MASTER"]);
+const categoryEnum = z.enum(["SUB10", "SUB12", "SUB14", "SUB15", "SUB16", "SUB18", "OPEN", "MASTER"]);
 const sessionTypeEnum = z.enum(["TURNO_MANANA", "TURNO_TARDE", "PESAS"]);
 const attendanceStatusEnum = z.enum(["ATTENDED", "ABSENT_JUSTIFIED", "ABSENT_UNJUSTIFIED"]);
 const eventCategoryEnum = z.enum([
@@ -141,7 +141,7 @@ function errorResult(err: unknown) {
 export function createAsistenciasMcpServer(ctx: McpAuthContext): McpServer {
   const server = new McpServer({
     name: "asistencias",
-    version: "1.9.0",
+    version: "1.10.0",
   });
 
   server.registerTool(
@@ -895,37 +895,61 @@ export function createAsistenciasMcpServer(ctx: McpAuthContext): McpServer {
   );
   reg(
     "list_attendance_seasons",
-    "Períodos de temporada de asistencia con el detalle de cada turno: días de la semana y categorías a las que aplica (categories vacío = todas). Solo administración.",
+    "Temporadas de asistencia con vigencia, fecha efectiva de inicio de entrenamientos y el detalle de cada turno (Piscina 1, Piscina 2, Pesas): días, categorías (vacío = todas) y horarios por día y categoría. Solo administración.",
     undefined,
     () => listAttendanceSeasons(ctx)
   );
 
-  const seasonSessionSchema = z.object({
-    sessionType: z.enum(["TURNO_MANANA", "TURNO_TARDE", "PESAS"]),
+  const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Formato HH:MM (24 horas)");
+  const seasonSlotSchema = z.object({
     weekdays: z
       .array(z.number().int().min(0).max(6))
       .optional()
-      .describe("Días de la semana (0=domingo … 6=sábado). Vacío u omitido = todos los días"),
+      .describe("Días de la semana del horario (0=domingo … 6=sábado). Vacío u omitido = todos los días del turno"),
     categories: z
       .array(categoryEnum)
       .optional()
-      .describe("Categorías a las que aplica el turno. Vacío u omitido = todas. Se ignora en PESAS"),
+      .describe("Categorías con este horario. Vacío u omitido = todas. Un horario con categorías tiene prioridad sobre el de 'todas'"),
+    startTime: timeSchema.describe("Hora de inicio HH:MM"),
+    endTime: timeSchema.describe("Hora de fin HH:MM"),
+  });
+  const seasonSessionSchema = z.object({
+    sessionType: z
+      .enum(["TURNO_MANANA", "TURNO_TARDE", "PESAS"])
+      .describe("TURNO_MANANA = Piscina 1, TURNO_TARDE = Piscina 2, PESAS = Pesas"),
+    weekdays: z
+      .array(z.number().int().min(0).max(6))
+      .optional()
+      .describe("Días de la semana en que se entrena (0=domingo … 6=sábado). Vacío u omitido = todos los días"),
+    categories: z
+      .array(categoryEnum)
+      .optional()
+      .describe("Categorías a las que se ofrece el turno de piscina. Vacío u omitido = todas. Se ignora en PESAS"),
+    slots: z
+      .array(seasonSlotSchema)
+      .optional()
+      .describe("Horarios de inicio y fin por día y categoría (también en PESAS, con distintos horarios por categoría y día)"),
   });
   const seasonFields = {
     name: z.string().min(1),
-    startDate: z.string().describe("YYYY-MM-DD"),
-    endDate: z.string().describe("YYYY-MM-DD"),
+    startDate: z.string().describe("Vigencia de la temporada: desde (YYYY-MM-DD)"),
+    endDate: z.string().describe("Vigencia de la temporada: hasta (YYYY-MM-DD)"),
+    trainingStartDate: z
+      .string()
+      .nullable()
+      .optional()
+      .describe("Fecha efectiva de inicio de entrenamientos (YYYY-MM-DD, dentro de la vigencia). Omitido o null = desde el inicio de la vigencia; antes de esa fecha no se ofrecen turnos"),
     sessions: z.array(seasonSessionSchema).min(1).describe("Turnos del periodo (conjunto completo)"),
   };
   reg(
     "create_attendance_season",
-    "Crea un periodo de temporada con sus turnos. Ejemplo de verano: TURNO_MANANA con categories [SUB14,SUB16,SUB18] y TURNO_TARDE sin categories (todas). No puede cruzarse con otro periodo. Solo administración.",
+    "Crea una temporada con vigencia, fecha efectiva de inicio de entrenamientos y turnos (Piscina 1, Piscina 2, Pesas), cada uno con categorías, días y horarios por día y categoría. Ejemplo: TURNO_MANANA con categories [SUB14,SUB15,SUB16,SUB18] y slots [{weekdays:[1,3,5], startTime:'06:00', endTime:'07:30'}]. No puede cruzarse con otra temporada. Solo administración.",
     seasonFields,
     (args) => createAttendanceSeason(ctx, args)
   );
   reg(
     "update_attendance_season",
-    "Reemplaza nombre, fechas y turnos de un periodo (envía el conjunto completo de turnos). Las sesiones de asistencia ya registradas no se tocan. Solo administración.",
+    "Reemplaza nombre, vigencia, inicio de entrenamientos y turnos (con sus horarios) de una temporada: envía el conjunto completo. Las sesiones y registros de asistencia ya guardados no se tocan. Solo administración.",
     { id: z.string().min(1), ...seasonFields },
     (args) => updateAttendanceSeason(ctx, args)
   );

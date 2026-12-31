@@ -3,7 +3,7 @@ import type { Category, ConvocatoriaStatus, Gender } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { formatPlayerName } from "@/lib/mcp/format";
 
-const categorySchema = z.enum(["SUB10", "SUB12", "SUB14", "SUB16", "SUB18", "OPEN", "MASTER"]);
+const categorySchema = z.enum(["SUB10", "SUB12", "SUB14", "SUB15", "SUB16", "SUB18", "OPEN", "MASTER"]);
 const genderSchema = z.enum(["MALE", "FEMALE", "MIXED"]);
 
 function getBirthYear(birthDate: Date): number {
@@ -14,6 +14,8 @@ function getPlayerCategory(birthYear: number, referenceYear = new Date().getFull
   if (birthYear >= referenceYear - 10) return "SUB10";
   if (birthYear >= referenceYear - 12) return "SUB12";
   if (birthYear >= referenceYear - 14) return "SUB14";
+  // Sub 15 rige desde 2027 (mismo criterio que src/lib/player.ts)
+  if (referenceYear >= 2027 && birthYear >= referenceYear - 15) return "SUB15";
   if (birthYear >= referenceYear - 16) return "SUB16";
   if (birthYear >= referenceYear - 18) return "SUB18";
   return "OPEN";

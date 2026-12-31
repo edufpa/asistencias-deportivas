@@ -23,26 +23,34 @@ import { CATEGORIES, CATEGORY_LABELS } from "@/lib/player";
 import {
   buildSeasonSessionOptions,
   describeWeekdays,
+  formatTimeRange,
   SESSION_SORT_ORDER,
   WEEKDAY_OPTIONS,
   type AttendanceSeasonPeriodDto,
+  type SeasonSlotConfig,
 } from "@/lib/attendanceSeasonShared";
 
-type SessionDraft = Record<
-  SessionType,
-  { enabled: boolean; weekdays: number[]; categories: Category[] }
->;
+type SlotDraft = SeasonSlotConfig;
+type SessionEntry = {
+  enabled: boolean;
+  weekdays: number[];
+  categories: Category[];
+  slots: SlotDraft[];
+};
+type SessionDraft = Record<SessionType, SessionEntry>;
 type FormState = {
   id: string | null;
   name: string;
   startDate: string;
   endDate: string;
+  /** Fecha efectiva de inicio de entrenamientos ("" = desde el inicio de la vigencia) */
+  trainingStartDate: string;
   sessions: SessionDraft;
 };
 
 const SESSION_CHOICES: { value: SessionType; label: string; description: string }[] = [
-  { value: "TURNO_MANANA", label: "Mañana", description: "Piscina 1 si hay dos turnos" },
-  { value: "TURNO_TARDE", label: "Tarde", description: "Piscina o Piscina 2 según el periodo" },
+  { value: "TURNO_MANANA", label: "Piscina 1", description: "Primer turno de piscina" },
+  { value: "TURNO_TARDE", label: "Piscina 2", description: "Segundo turno de piscina" },
   { value: "PESAS", label: "Pesas", description: "Entrenamiento de gimnasio" },
 ];
 
@@ -57,10 +65,11 @@ function emptyForm(): FormState {
     name: "",
     startDate: today,
     endDate: today,
+    trainingStartDate: "",
     sessions: {
-      TURNO_MANANA: { enabled: true, weekdays: [], categories: [] },
-      TURNO_TARDE: { enabled: true, weekdays: [], categories: [] },
-      PESAS: { enabled: true, weekdays: [], categories: [] },
+      TURNO_MANANA: { enabled: true, weekdays: [], categories: [], slots: [] },
+      TURNO_TARDE: { enabled: true, weekdays: [], categories: [], slots: [] },
+      PESAS: { enabled: true, weekdays: [], categories: [], slots: [] },
     },
   };
 }
@@ -71,12 +80,14 @@ function formFromPeriod(period: AttendanceSeasonPeriodDto): FormState {
   form.name = period.name;
   form.startDate = period.startDate;
   form.endDate = period.endDate;
+  form.trainingStartDate = period.trainingStartDate ?? "";
   for (const choice of SESSION_CHOICES) {
     const session = period.sessions.find((s) => s.sessionType === choice.value);
     form.sessions[choice.value] = {
       enabled: Boolean(session),
       weekdays: session?.weekdays ?? [],
       categories: session?.categories ?? [],
+      slots: (session?.slots ?? []).map((slot) => ({ ...slot })),
     };
   }
   return form;
@@ -87,11 +98,13 @@ function payloadFromForm(form: FormState) {
     name: form.name,
     startDate: form.startDate,
     endDate: form.endDate,
+    trainingStartDate: form.trainingStartDate || null,
     sessions: SESSION_CHOICES.filter((choice) => form.sessions[choice.value].enabled).map(
       (choice) => ({
         sessionType: choice.value,
         weekdays: form.sessions[choice.value].weekdays,
         categories: form.sessions[choice.value].categories,
+        slots: form.sessions[choice.value].slots,
         sortOrder: SESSION_SORT_ORDER[choice.value],
       })
     ),
@@ -110,7 +123,111 @@ function periodSessionLabels(period: AttendanceSeasonPeriodDto) {
     ...session,
     weekdayText: describeWeekdays(session.weekdays),
     categoryText: describeCategories(session.categories ?? []),
+    slots: period.sessions.find((s) => s.sessionType === session.value)?.slots ?? [],
   }));
+}
+
+const ALL_WEEKDAYS = [1, 2, 3, 4, 5, 6, 0];
+
+function newSlot(weekdays: number[]): SlotDraft {
+  return {
+    weekdays: weekdays.length > 0 ? weekdays : ALL_WEEKDAYS,
+    categories: [],
+    startTime: "06:00",
+    endTime: "07:30",
+  };
+}
+
+function SlotsEditor({
+  slots,
+  sessionWeekdays,
+  sessionCategories,
+  onChange,
+}: {
+  slots: SlotDraft[];
+  sessionWeekdays: number[];
+  sessionCategories: Category[];
+  onChange: (slots: SlotDraft[]) => void;
+}) {
+  const availableDays = sessionWeekdays.length > 0 ? sessionWeekdays : ALL_WEEKDAYS;
+  const availableCategories = sessionCategories.length > 0 ? sessionCategories : CATEGORIES;
+
+  function patch(index: number, next: Partial<SlotDraft>) {
+    onChange(slots.map((slot, i) => (i === index ? { ...slot, ...next } : slot)));
+  }
+  function toggle<T>(list: T[], value: T): T[] {
+    return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
+  }
+
+  return (
+    <div className="mt-3 space-y-2">
+      <div className="flex items-center justify-between">
+        <span className="text-sm font-medium">Horarios por día y categoría</span>
+        <Button type="button" variant="outline" size="sm" onClick={() => onChange([...slots, newSlot(availableDays)])}>
+          + Horario
+        </Button>
+      </div>
+      {slots.length === 0 && (
+        <p className="text-xs text-muted-foreground">Sin horario definido.</p>
+      )}
+      {slots.map((slot, index) => (
+        <div key={index} className="space-y-2 rounded-md border bg-muted/30 p-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              type="time"
+              className="w-28"
+              value={slot.startTime}
+              onChange={(e) => patch(index, { startTime: e.target.value })}
+            />
+            <span className="text-muted-foreground">a</span>
+            <Input
+              type="time"
+              className="w-28"
+              value={slot.endTime}
+              onChange={(e) => patch(index, { endTime: e.target.value })}
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="ml-auto"
+              onClick={() => onChange(slots.filter((_, i) => i !== index))}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+          <FilterChipGroup label="Días">
+            {WEEKDAY_OPTIONS.filter((day) => availableDays.includes(day.value)).map((day) => (
+              <FilterChip
+                key={day.value}
+                active={slot.weekdays.includes(day.value)}
+                onClick={() => patch(index, { weekdays: toggle(slot.weekdays, day.value) })}
+              >
+                {day.short}
+              </FilterChip>
+            ))}
+          </FilterChipGroup>
+          <FilterChipGroup label="Categorías">
+            <FilterChip
+              active={slot.categories.length === 0}
+              onClick={() => patch(index, { categories: [] })}
+            >
+              Todas
+            </FilterChip>
+            {CATEGORIES.filter((c) => availableCategories.includes(c)).map((category) => (
+              <FilterChip
+                key={category}
+                active={slot.categories.includes(category)}
+                onClick={() => patch(index, { categories: toggle(slot.categories, category) })}
+              >
+                {CATEGORY_LABELS[category]}
+              </FilterChip>
+            ))}
+          </FilterChipGroup>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 function TemporadaAdminContent() {
@@ -151,7 +268,7 @@ function TemporadaAdminContent() {
 
   function updateSession(
     sessionType: SessionType,
-    next: Partial<{ enabled: boolean; weekdays: number[]; categories: Category[] }>
+    next: Partial<SessionEntry>
   ) {
     setForm((prev) => ({
       ...prev,
@@ -208,15 +325,14 @@ function TemporadaAdminContent() {
     <PageShell>
       <PageHeader
         title="Configurador de temporada"
-        description="Define qué entrenamientos aparecen por rango de fechas y días de la semana."
+        description="Define la vigencia de cada temporada, cuándo empiezan los entrenamientos y los turnos, días, categorías y horarios."
         actions={<Button onClick={openCreate}>+ Nuevo periodo</Button>}
       />
 
       <Card>
         <CardContent className="py-4 text-sm text-muted-foreground">
-          Si un día tiene un solo turno de piscina, se mostrará como <strong>Piscina</strong>.
-          Si tiene mañana y tarde, se mostrará como <strong>Piscina 1</strong> y{" "}
-          <strong>Piscina 2</strong>. Cada turno puede asignarse solo a ciertas categorías (por ejemplo,
+          Los turnos de piscina se llaman <strong>Piscina 1</strong> y <strong>Piscina 2</strong>.
+          Cada turno puede tener horarios de inicio y fin distintos por día y categoría (también las pesas). Cada turno puede asignarse solo a ciertas categorías (por ejemplo,
           mañana y tarde para Sub-14, Sub-16 y Sub-18, y un solo turno para Sub-12 y Open). Sin categorías
           marcadas, el turno aplica a todas. Los reportes pueden elegir estos periodos directamente.
         </CardContent>
@@ -240,7 +356,8 @@ function TemporadaAdminContent() {
                       {period.name}
                     </CardTitle>
                     <p className="mt-1 text-sm text-muted-foreground">
-                      {period.startDate} → {period.endDate}
+                      Vigencia: {period.startDate} → {period.endDate}
+                      {period.trainingStartDate && ` · Entrenamientos desde ${period.trainingStartDate}`}
                     </p>
                   </div>
                   <div className="flex gap-2">
@@ -263,6 +380,11 @@ function TemporadaAdminContent() {
                       <span className="text-muted-foreground">· {session.weekdayText}</span>
                       {session.value !== "PESAS" && (
                         <span className="text-muted-foreground">· {session.categoryText}</span>
+                      )}
+                      {session.slots.length > 0 && (
+                        <span className="text-muted-foreground">
+                          · {Array.from(new Set(session.slots.map((sl) => formatTimeRange(sl.startTime, sl.endTime)))).join(" / ")}
+                        </span>
                       )}
                     </Badge>
                   ))}
@@ -289,7 +411,7 @@ function TemporadaAdminContent() {
                 />
               </div>
               <div className="space-y-1">
-                <Label>Desde</Label>
+                <Label>Vigencia desde</Label>
                 <Input
                   type="date"
                   value={form.startDate}
@@ -297,13 +419,28 @@ function TemporadaAdminContent() {
                 />
               </div>
               <div className="space-y-1">
-                <Label>Hasta</Label>
+                <Label>Vigencia hasta</Label>
                 <Input
                   type="date"
                   value={form.endDate}
                   onChange={(e) => setForm({ ...form, endDate: e.target.value })}
                 />
               </div>
+            </div>
+
+            <div className="space-y-1">
+              <Label>Inicio efectivo de entrenamientos</Label>
+              <Input
+                type="date"
+                className="w-44"
+                value={form.trainingStartDate}
+                min={form.startDate}
+                max={form.endDate}
+                onChange={(e) => setForm({ ...form, trainingStartDate: e.target.value })}
+              />
+              <p className="text-xs text-muted-foreground">
+                Opcional. Antes de esta fecha no se ofrecen turnos. Vacío = desde el inicio de la vigencia.
+              </p>
             </div>
 
             <div className="space-y-3">
@@ -367,6 +504,14 @@ function TemporadaAdminContent() {
                           </FilterChip>
                         ))}
                       </FilterChipGroup>
+                    )}
+                    {session.enabled && (
+                      <SlotsEditor
+                        slots={session.slots}
+                        sessionWeekdays={session.weekdays}
+                        sessionCategories={choice.value === "PESAS" ? [] : session.categories}
+                        onChange={(slots) => updateSession(choice.value, { slots })}
+                      />
                     )}
                   </div>
                 );

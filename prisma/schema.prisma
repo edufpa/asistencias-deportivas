@@ -254,6 +254,7 @@ enum Category {
   SUB18
   OPEN
   MASTER
+  SUB15
 }
 
 enum SessionType {
@@ -265,8 +266,11 @@ enum SessionType {
 model AttendanceSeasonPeriod {
   id        String   @id @default(cuid())
   name      String
+  // Vigencia de la temporada
   startDate DateTime @db.Date
   endDate   DateTime @db.Date
+  // Fecha efectiva de inicio de entrenamientos (null = desde startDate)
+  trainingStartDate DateTime? @db.Date
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -286,9 +290,26 @@ model AttendanceSeasonPeriodSession {
   sortOrder   Int         @default(0)
 
   period AttendanceSeasonPeriod @relation(fields: [periodId], references: [id], onDelete: Cascade)
+  slots  AttendanceSeasonSlot[]
 
   @@unique([periodId, sessionType])
   @@map("attendance_season_period_sessions")
+}
+
+// Horario de inicio y fin de un turno (piscina o pesas) por día de la semana y categoría.
+model AttendanceSeasonSlot {
+  id         String     @id @default(cuid())
+  sessionId  String
+  weekday    Int
+  // Vacío = todas las categorías del turno
+  categories Category[] @default([])
+  startTime  String
+  endTime    String
+
+  session AttendanceSeasonPeriodSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+  @@map("attendance_season_slots")
 }
 
 model AttendanceRecord {

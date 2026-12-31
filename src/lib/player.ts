@@ -1,13 +1,31 @@
 import type { DocumentType, MembershipStatus, PlayerStatus } from "@prisma/client";
 
-export type Category = "SUB10" | "SUB12" | "SUB14" | "SUB16" | "SUB18" | "OPEN" | "MASTER";
+export type Category =
+  | "SUB10"
+  | "SUB12"
+  | "SUB14"
+  | "SUB15"
+  | "SUB16"
+  | "SUB18"
+  | "OPEN"
+  | "MASTER";
 
-export const CATEGORIES: Category[] = ["SUB10", "SUB12", "SUB14", "SUB16", "SUB18", "OPEN", "MASTER"];
+export const CATEGORIES: Category[] = [
+  "SUB10",
+  "SUB12",
+  "SUB14",
+  "SUB15",
+  "SUB16",
+  "SUB18",
+  "OPEN",
+  "MASTER",
+];
 
 export const CATEGORY_LABELS: Record<Category, string> = {
   SUB10: "Sub 10",
   SUB12: "Sub 12",
   SUB14: "Sub 14",
+  SUB15: "Sub 15",
   SUB16: "Sub 16",
   SUB18: "Sub 18",
   OPEN: "Mayores (Open)",
@@ -16,11 +34,19 @@ export const CATEGORY_LABELS: Record<Category, string> = {
 
 export type PlayerGender = "MALE" | "FEMALE";
 
+/**
+ * Año desde el cual existe la categoría Sub 15. Para años anteriores se conserva la
+ * clasificación histórica (Sub 16 incluye a los de 15 años), de modo que las planillas
+ * de asistencia ya registradas no cambian.
+ */
+export const SUB15_EFFECTIVE_YEAR = 2027;
+
 export function getPlayerCategory(birthYear: number, referenceYear?: number): Category {
   const year = referenceYear && !Number.isNaN(referenceYear) ? referenceYear : new Date().getFullYear();
   if (birthYear >= year - 10) return "SUB10";
   if (birthYear >= year - 12) return "SUB12";
   if (birthYear >= year - 14) return "SUB14";
+  if (year >= SUB15_EFFECTIVE_YEAR && birthYear >= year - 15) return "SUB15";
   if (birthYear >= year - 16) return "SUB16";
   if (birthYear >= year - 18) return "SUB18";
   return "OPEN";
@@ -59,10 +85,14 @@ export function matchesPlayerGender(
 
 /** Categorías elegibles al convocar: la de la convocatoria y hasta 2 inferiores (ej. Sub 16 → 14 y 12). */
 export function getConvocatoriaEligibleCategories(category: Category): Category[] {
-  const index = CATEGORIES.indexOf(category);
+  // Escalera histórica (sin Sub 15) para no cambiar la elegibilidad existente.
+  const ladder = CATEGORIES.filter((c) => c !== "SUB15");
+  const index = ladder.indexOf(category === "SUB15" ? "SUB16" : category);
   if (index === -1) return [category];
   if (category === "MASTER") return ["OPEN", "MASTER"];
-  return CATEGORIES.slice(Math.max(0, index - 2), index + 1);
+  const eligible = ladder.slice(Math.max(0, index - 2), index + 1);
+  // Sub 15 se comporta como Sub 16 al convocar.
+  return eligible.includes("SUB16") ? [...eligible, "SUB15"] : eligible;
 }
 
 export function playerEligibleForConvocatoria(
