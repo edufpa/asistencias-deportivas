@@ -1,0 +1,299 @@
+import { prisma } from "@/lib/prisma";
+import { log } from "@/lib/logger";
+import { formatPlayerName } from "@/lib/player";
+import type { McpAuthContext } from "@/lib/mcp/oauth";
+import { mcpForbidden } from "@/lib/mcp/authz";
+import {
+  ASSIGNABLE_ROLES,
+  ROLE_LABELS,
+  canAccessAdminPanel,
+  canAccessTestsCatalog,
+  canAssignRole,
+  canManageUsers,
+  canViewAdminLogs,
+  normalizeRole,
+  type AppRole,
+} from "@/lib/permissions";
+
+type AccountStatus = "PENDING" | "APPROVED" | "REJECTED";
+
+function assertCanManageUsers(ctx: McpAuthContext): void {
+  if (!canManageUsers(ctx.role)) {
+    mcpForbidden("Solo Super Admin, Comisión o Delegado pueden gestionar usuarios");
+  }
+}
+
+function dateOnly(d: Date | null | undefined): string | null {
+  return d ? d.toISOString().split("T")[0] : null;
+}
+
+const userSelect = {
+  id: true,
+  name: true,
+  email: true,
+  role: true,
+  accountStatus: true,
+  createdAt: true,
+  _count: { select: { linkedPlayers: true } },
+} as const;
+
+function summarizeUser(u: {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  accountStatus: string;
+  createdAt: Date;
+  _count: { linkedPlayers: number };
+}) {
+  const role = normalizeRole(u.role);
+  return {
+    id: u.id,
+    name: u.name,
+    email: u.email,
+    role,
+    roleLabel: ROLE_LABELS[role],
+    accountStatus: u.accountStatus,
+    linkedPlayers: u._count.linkedPlayers,
+    createdAt: dateOnly(u.createdAt),
+  };
+}
+
+/** Lista usuarios del sistema (nunca expone contraseñas). */
+export async function listUsers(
+  ctx: McpAuthContext,
+  args: { role?: AppRole; accountStatus?: AccountStatus; search?: string; limit?: number }
+) {
+  assertCanManageUsers(ctx);
+  const search = args.search?.trim();
+  const users = await prisma.user.findMany({
+    where: {
+      ...(args.role ? { role: args.role } : {}),
+      ...(args.accountStatus ? { accountStatus: args.accountStatus } : {}),
+      ...(search
+        ? {
+            OR: [
+              { name: { contains: search, mode: "insensitive" } },
+              { email: { contains: search, mode: "insensitive" } },
+            ],
+          }
+        : {}),
+    },
+    select: userSelect,
+    orderBy: [{ role: "asc" }, { name: "asc" }],
+    take: args.limit ?? 200,
+  });
+  return users.map(summarizeUser);
+}
+
+/** Cuántos usuarios hay por perfil y por estado de cuenta. */
+export async function usersSummary(ctx: McpAuthContext) {
+  assertCanManageUsers(ctx);
+  const [byRole, byStatus, total] = await Promise.all([
+    prisma.user.groupBy({ by: ["role"], _count: { _all: true } }),
+    prisma.user.groupBy({ by: ["accountStatus"], _count: { _all: true } }),
+    prisma.user.count(),
+  ]);
+  return {
+    total,
+    byRole: byRole.map((r) => {
+      const role = normalizeRole(r.role);
+      return { role, label: ROLE_LABELS[role], count: r._count._all };
+    }),
+    byAccountStatus: byStatus.map((s) => ({ status: s.accountStatus, count: s._count._all })),
+    availableRoles: ASSIGNABLE_ROLES.map((r) => ({ role: r, label: ROLE_LABELS[r] })),
+  };
+}
+
+export async function getUser(ctx: McpAuthContext, args: { userId: string }) {
+  assertCanManageUsers(ctx);
+  const user = await prisma.user.findUnique({
+    where: { id: args.userId },
+    select: {
+      ...userSelect,
+      linkedPlayers: {
+        select: {
+          player: {
+            select: {
+              id: true,
+              firstName: true,
+              paternalLastName: true,
+              maternalLastName: true,
+              documentId: true,
+            },
+          },
+        },
+      },
+    },
+  });
+  if (!user) throw new Error("Usuario no encontrado");
+  return {
+    ...summarizeUser(user),
+    players: user.linkedPlayers.map((l) => ({
+      id: l.player.id,
+      name: formatPlayerName(l.player),
+      documentId: l.player.documentId,
+    })),
+  };
+}
+
+/**
+ * Actualiza nombre, perfil, estado de cuenta y jugadores vinculados.
+ * No cambia contraseñas (eso se hace desde la app).
+ */
+export async function updateUser(
+  ctx: McpAuthContext,
+  args: {
+    userId: string;
+    name?: string;
+    role?: AppRole;
+    accountStatus?: AccountStatus;
+    linkedPlayerIds?: string[];
+  }
+) {
+  assertCanManageUsers(ctx);
+
+  const existing = await prisma.user.findUnique({
+    where: { id: args.userId },
+    select: { role: true },
+  });
+  if (!existing) throw new Error("Usuario no encontrado");
+  if (!canAssignRole(ctx.role, normalizeRole(existing.role))) {
+    mcpForbidden("No tenés permiso para editar este usuario");
+  }
+  if (args.role && !canAssignRole(ctx.role, args.role)) {
+    mcpForbidden("No tenés permiso para asignar ese perfil");
+  }
+  if (args.userId === ctx.userId && (args.role || args.accountStatus)) {
+    mcpForbidden("No podés cambiar tu propio perfil ni estado de cuenta");
+  }
+
+  const data: Record<string, unknown> = {};
+  if (args.name?.trim()) data.name = args.name.trim();
+  if (args.role) data.role = args.role;
+  if (args.accountStatus) data.accountStatus = args.accountStatus;
+
+  const user = await prisma.user.update({
+    where: { id: args.userId },
+    data,
+    select: userSelect,
+  });
+
+  const finalRole = normalizeRole(user.role);
+  if (finalRole !== "PARENT") {
+    await prisma.userPlayer.deleteMany({ where: { userId: args.userId } });
+  } else if (args.linkedPlayerIds) {
+    await prisma.userPlayer.deleteMany({ where: { userId: args.userId } });
+    if (args.linkedPlayerIds.length > 0) {
+      await prisma.userPlayer.createMany({
+        data: args.linkedPlayerIds.map((playerId) => ({ userId: args.userId, playerId })),
+        skipDuplicates: true,
+      });
+    }
+  }
+
+  await log({
+    userId: ctx.userId,
+    action: "USER_UPDATED",
+    entity: "user",
+    entityId: args.userId,
+    detail: `Usuario "${user.name}" actualizado vía MCP`,
+  });
+
+  return getUser(ctx, { userId: args.userId });
+}
+
+/** Registro de actividad del sistema (quién hizo qué). */
+export async function listActivityLogs(
+  ctx: McpAuthContext,
+  args: { entity?: string; action?: string; userId?: string; limit?: number }
+) {
+  if (!canViewAdminLogs(ctx.role)) mcpForbidden("Solo administración puede ver el log de actividad");
+  const logs = await prisma.activityLog.findMany({
+    where: {
+      ...(args.entity ? { entity: args.entity } : {}),
+      ...(args.action ? { action: args.action } : {}),
+      ...(args.userId ? { userId: args.userId } : {}),
+    },
+    orderBy: { createdAt: "desc" },
+    take: args.limit ?? 50,
+    include: { user: { select: { name: true, email: true } } },
+  });
+  return logs.map((l) => ({
+    id: l.id,
+    at: l.createdAt.toISOString(),
+    user: l.user.name,
+    action: l.action,
+    entity: l.entity,
+    entityId: l.entityId,
+    detail: l.detail,
+  }));
+}
+
+/** Catálogo de tests físicos/natación y cantidad de marcas. */
+export async function listTests(ctx: McpAuthContext, args: { category?: string }) {
+  if (!canAccessTestsCatalog(ctx.role)) mcpForbidden("No tenés permiso para ver los tests");
+  const tests = await prisma.test.findMany({
+    where: args.category ? { category: args.category as never } : {},
+    orderBy: { name: "asc" },
+    include: { _count: { select: { evaluations: true } } },
+  });
+  return tests.map((t) => ({
+    id: t.id,
+    name: t.name,
+    unit: t.unit,
+    category: t.category,
+    higherIsBetter: t.higherIsBetter,
+    description: t.description,
+    evaluations: t._count.evaluations,
+  }));
+}
+
+/** Marcas registradas de un test (ranking opcional por jugador). */
+export async function listTestEvaluations(
+  ctx: McpAuthContext,
+  args: { testId?: string; playerId?: string; limit?: number }
+) {
+  if (!canAccessTestsCatalog(ctx.role)) mcpForbidden("No tenés permiso para ver los tests");
+  const rows = await prisma.testEvaluation.findMany({
+    where: {
+      ...(args.testId ? { testId: args.testId } : {}),
+      ...(args.playerId ? { playerId: args.playerId } : {}),
+    },
+    orderBy: { evalDate: "desc" },
+    take: args.limit ?? 100,
+    include: {
+      test: { select: { name: true, unit: true } },
+      player: {
+        select: { firstName: true, paternalLastName: true, maternalLastName: true },
+      },
+      recordedBy: { select: { name: true } },
+    },
+  });
+  return rows.map((r) => ({
+    id: r.id,
+    test: r.test.name,
+    unit: r.test.unit,
+    player: formatPlayerName(r.player),
+    value: r.value,
+    date: dateOnly(r.evalDate),
+    notes: r.notes,
+    recordedBy: r.recordedBy.name,
+  }));
+}
+
+/** Períodos de temporada de asistencia. */
+export async function listAttendanceSeasons(ctx: McpAuthContext) {
+  if (!canAccessAdminPanel(ctx.role)) mcpForbidden("Solo administración puede ver las temporadas");
+  const periods = await prisma.attendanceSeasonPeriod.findMany({
+    orderBy: { startDate: "desc" },
+    include: { _count: { select: { sessions: true } } },
+  });
+  return periods.map((p) => ({
+    id: p.id,
+    name: p.name,
+    startDate: dateOnly(p.startDate),
+    endDate: dateOnly(p.endDate),
+    sessions: p._count.sessions,
+  }));
+}

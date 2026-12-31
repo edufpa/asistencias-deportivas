@@ -33,6 +33,16 @@ import {
   listPlayers,
   updatePlayer,
 } from "@/lib/mcp/tools-players-crud";
+import {
+  getUser,
+  listActivityLogs,
+  listAttendanceSeasons,
+  listTestEvaluations,
+  listTests,
+  listUsers,
+  updateUser,
+  usersSummary,
+} from "@/lib/mcp/tools-admin";
 
 const categoryEnum = z.enum(["SUB10", "SUB12", "SUB14", "SUB16", "SUB18", "OPEN", "MASTER"]);
 const sessionTypeEnum = z.enum(["TURNO_MANANA", "TURNO_TARDE", "PESAS"]);
@@ -49,6 +59,8 @@ const eventCategoryEnum = z.enum([
   "OTRAS",
 ]);
 const eventLocationEnum = z.enum(["MEET", "OFICINA", "SALON_NAUTICO", "OTRO"]);
+const roleEnum = z.enum(["SUPER_ADMIN", "COMISION", "DELEGADO", "COACH", "PARENT"]);
+const accountStatusEnum = z.enum(["PENDING", "APPROVED", "REJECTED"]);
 const eventAccessEnum = z.enum(["COMISION", "COACH", "PARENT"]);
 
 const playerInputSchema = {
@@ -103,7 +115,7 @@ function errorResult(err: unknown) {
 export function createAsistenciasMcpServer(ctx: McpAuthContext): McpServer {
   const server = new McpServer({
     name: "asistencias",
-    version: "1.2.0",
+    version: "1.3.0",
   });
 
   server.registerTool(
@@ -555,6 +567,94 @@ export function createAsistenciasMcpServer(ctx: McpAuthContext): McpServer {
         return errorResult(err);
       }
     }
+  );
+
+  function reg<T extends Record<string, z.ZodTypeAny>>(
+    name: string,
+    description: string,
+    inputSchema: T | undefined,
+    handler: (args: z.infer<z.ZodObject<T>>) => Promise<unknown>
+  ) {
+    server.registerTool(
+      name,
+      inputSchema ? { description, inputSchema } : { description },
+      (async (args: z.infer<z.ZodObject<T>>) => {
+        try {
+          return textResult(await handler(args));
+        } catch (err) {
+          return errorResult(err);
+        }
+      }) as never
+    );
+  }
+
+  reg(
+    "list_users",
+    "Lista usuarios del sistema con su perfil (SUPER_ADMIN, COMISION, DELEGADO, COACH, PARENT) y estado de cuenta. Solo administración.",
+    {
+      role: roleEnum.optional(),
+      accountStatus: accountStatusEnum.optional(),
+      search: z.string().optional().describe("Nombre o email"),
+      limit: z.number().int().min(1).max(500).optional(),
+    },
+    (args) => listUsers(ctx, args)
+  );
+  reg(
+    "users_summary",
+    "Cantidad de usuarios por perfil y por estado de cuenta, y perfiles disponibles.",
+    undefined,
+    () => usersSummary(ctx)
+  );
+  reg(
+    "get_user",
+    "Detalle de un usuario: perfil, estado y jugadores vinculados.",
+    { userId: z.string().min(1) },
+    (args) => getUser(ctx, args)
+  );
+  reg(
+    "update_user",
+    "Cambia nombre, perfil, estado de cuenta o jugadores vinculados (solo PARENT) de un usuario. No cambia contraseñas.",
+    {
+      userId: z.string().min(1),
+      name: z.string().optional(),
+      role: roleEnum.optional(),
+      accountStatus: accountStatusEnum.optional(),
+      linkedPlayerIds: z.array(z.string()).optional().describe("Reemplaza los jugadores vinculados"),
+    },
+    (args) => updateUser(ctx, args)
+  );
+  reg(
+    "list_activity_logs",
+    "Registro de actividad (quién hizo qué). Solo administración.",
+    {
+      entity: z.string().optional().describe("player, convocatoria, attendance, match, test, user"),
+      action: z.string().optional(),
+      userId: z.string().optional(),
+      limit: z.number().int().min(1).max(200).optional(),
+    },
+    (args) => listActivityLogs(ctx, args)
+  );
+  reg(
+    "list_tests",
+    "Catálogo de tests (fuerza, natación, antropometría) con cantidad de marcas.",
+    { category: z.enum(["FUERZA", "NATACION", "ANTROPOMETRIA"]).optional() },
+    (args) => listTests(ctx, args)
+  );
+  reg(
+    "list_test_evaluations",
+    "Marcas registradas de tests, filtrables por test o jugador.",
+    {
+      testId: z.string().optional(),
+      playerId: z.string().optional(),
+      limit: z.number().int().min(1).max(500).optional(),
+    },
+    (args) => listTestEvaluations(ctx, args)
+  );
+  reg(
+    "list_attendance_seasons",
+    "Períodos de temporada de asistencia. Solo administración.",
+    undefined,
+    () => listAttendanceSeasons(ctx)
   );
 
   return server;
