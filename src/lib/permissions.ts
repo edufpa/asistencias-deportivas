@@ -193,7 +193,7 @@ export function navLinksForRole(role: AppRole, email?: string | null): NavLink[]
   if (canAccessAsistenciasSheet(role)) {
     links.push({
       href: usesPesasAttendanceDedicatedUx(email, role) ? "/asistencias/pesas" : "/asistencias",
-      label: usesPesasAttendanceDedicatedUx(email, role) ? "Asistencia Pesas" : "Asistencia",
+      label: usesPesasAttendanceDedicatedUx(email, role) ? "Asistencia Pesas" : "Asistencia Piscina",
     });
   }
   if (role === "COACH" && !usesPesasAttendanceDedicatedUx(email, role)) {
