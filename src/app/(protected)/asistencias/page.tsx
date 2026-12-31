@@ -30,7 +30,6 @@ import {
   PageHeader,
   FilterChip,
   FilterChipGroup,
-  FilterPanel,
   LoadingState,
 } from "@/components/layout";
 import {
@@ -348,7 +347,7 @@ function AsistenciasPageContent() {
       )}
 
       <Card>
-        <CardHeader className="py-3 px-4">
+        <CardHeader className="pb-3">
           <CardTitle className="text-base font-semibold">
             {CATEGORY_LABELS[selectedCategory]} ·{" "}
             {PLAYER_GENDER_OPTIONS.find((g) => g.value === selectedGender)?.label} ·{" "}
@@ -360,65 +359,69 @@ function AsistenciasPageContent() {
             )}
           </CardTitle>
         </CardHeader>
-        <CardContent className="px-4 pb-4 pt-0 space-y-3">
-          <FilterPanel>
-            <FilterChipGroup label="Categoría" className="flex-1 min-w-0">
-              {CATEGORIES.map((cat) => (
-                <FilterChip
-                  key={cat}
-                  active={selectedCategory === cat}
-                  onClick={() => handleCategoryChange(cat)}
-                  className="text-base px-4 py-2"
-                >
-                  {CATEGORY_LABELS[cat]}
-                </FilterChip>
-              ))}
-            </FilterChipGroup>
-            <FilterChipGroup label="Género" className="shrink-0">
-              {PLAYER_GENDER_OPTIONS.map((opt) => (
-                <FilterChip
-                  key={opt.value}
-                  active={selectedGender === opt.value}
-                  onClick={() => handleGenderChange(opt.value)}
-                  className="text-base px-4 py-2"
-                >
-                  {opt.label}
-                </FilterChip>
-              ))}
-            </FilterChipGroup>
-          </FilterPanel>
-
-          <div className="flex flex-col sm:flex-row sm:items-end gap-3">
-            <div className="space-y-1 sm:w-72">
-              <Label htmlFor="sessionDate" className="text-sm font-medium text-muted-foreground">Fecha</Label>
-              <Input
-                id="sessionDate"
-                type="date"
-                value={sessionDate}
-                onChange={(e) => handleDateChange(e.target.value)}
-                className="h-16 text-2xl font-semibold"
-              />
-            </div>
-            <div className="flex-1 space-y-1">
-              <FilterChipGroup label="Entrenamiento">
-                {sessionOptions.map((opt) => (
-                  <FilterChip
-                    key={opt.value}
-                    active={sessionType === opt.value}
-                    onClick={() => handleSessionTypeChange(opt.value)}
-                    className="text-base px-4 py-2"
-                  >
-                    {opt.label}
-                  </FilterChip>
-                ))}
-              </FilterChipGroup>
-              {!currentSessionId && !readOnly && records.length > 0 && (
-                <p className="text-[11px] text-muted-foreground pt-1">
-                  Sin registro para esta fecha y turno. La sesión se crea al marcar la primera asistencia.
-                </p>
-              )}
-            </div>
+        <CardContent className="space-y-5">
+          <div className="space-y-2">
+            <Label htmlFor="sessionDate" className="text-sm font-medium text-muted-foreground">
+              Fecha del entrenamiento
+            </Label>
+            <Input
+              id="sessionDate"
+              type="date"
+              value={sessionDate}
+              onChange={(e) => handleDateChange(e.target.value)}
+              className="h-16 text-2xl font-semibold max-w-md"
+            />
           </div>
+
+          <FilterChipGroup label="Categoría">
+            {CATEGORIES.map((cat) => (
+              <FilterChip
+                key={cat}
+                active={selectedCategory === cat}
+                onClick={() => handleCategoryChange(cat)}
+                className="text-base px-4 py-2"
+              >
+                {CATEGORY_LABELS[cat]}
+              </FilterChip>
+            ))}
+          </FilterChipGroup>
+
+          <FilterChipGroup label="Género">
+            {PLAYER_GENDER_OPTIONS.map((opt) => (
+              <FilterChip
+                key={opt.value}
+                active={selectedGender === opt.value}
+                onClick={() => handleGenderChange(opt.value)}
+                className="text-base px-4 py-2"
+              >
+                {opt.label}
+              </FilterChip>
+            ))}
+          </FilterChipGroup>
+
+          <FilterChipGroup label="Entrenamiento">
+            {sessionOptions.map((opt) => (
+              <FilterChip
+                key={opt.value}
+                active={sessionType === opt.value}
+                onClick={() => handleSessionTypeChange(opt.value)}
+                className="text-base px-4 py-2"
+              >
+                {opt.label}
+              </FilterChip>
+            ))}
+          </FilterChipGroup>
+
+          {!readOnly && (
+            <Alert>
+              <AlertDescription>
+                {!currentSessionId && records.length > 0
+                  ? "Sin registro para esta fecha y turno. La sesión se crea al marcar la primera asistencia. "
+                  : ""}
+                Cada marca se guarda al instante. N/A, Asistió o Falta.
+              </AlertDescription>
+            </Alert>
+          )}
         </CardContent>
       </Card>
 
