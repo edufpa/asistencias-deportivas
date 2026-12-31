@@ -34,6 +34,8 @@ import {
   updatePlayer,
 } from "@/lib/mcp/tools-players-crud";
 import {
+  createUser,
+  setUserPassword,
   getUser,
   listActivityLogs,
   listAttendanceSeasons,
@@ -115,7 +117,7 @@ function errorResult(err: unknown) {
 export function createAsistenciasMcpServer(ctx: McpAuthContext): McpServer {
   const server = new McpServer({
     name: "asistencias",
-    version: "1.3.0",
+    version: "1.4.0",
   });
 
   server.registerTool(
@@ -613,7 +615,7 @@ export function createAsistenciasMcpServer(ctx: McpAuthContext): McpServer {
   );
   reg(
     "update_user",
-    "Cambia nombre, perfil, estado de cuenta o jugadores vinculados (solo PARENT) de un usuario. No cambia contraseñas.",
+    "Cambia nombre, perfil, estado de cuenta o jugadores vinculados (solo PARENT) de un usuario. Para la contraseña usa set_user_password.",
     {
       userId: z.string().min(1),
       name: z.string().optional(),
@@ -622,6 +624,24 @@ export function createAsistenciasMcpServer(ctx: McpAuthContext): McpServer {
       linkedPlayerIds: z.array(z.string()).optional().describe("Reemplaza los jugadores vinculados"),
     },
     (args) => updateUser(ctx, args)
+  );
+  reg(
+    "create_user",
+    "Crea un usuario (cuenta aprobada) con contraseña inicial, perfil y, si es PARENT, jugadores vinculados.",
+    {
+      name: z.string().min(1),
+      email: z.string().min(3),
+      password: z.string().min(6).describe("Contraseña inicial, mínimo 6 caracteres"),
+      role: roleEnum.optional().describe("Por defecto COACH"),
+      linkedPlayerIds: z.array(z.string()).optional(),
+    },
+    (args) => createUser(ctx, args)
+  );
+  reg(
+    "set_user_password",
+    "Cambia la contraseña de un usuario (mínimo 6 caracteres) e invalida enlaces de recuperación pendientes.",
+    { userId: z.string().min(1), newPassword: z.string().min(6) },
+    (args) => setUserPassword(ctx, args)
   );
   reg(
     "list_activity_logs",

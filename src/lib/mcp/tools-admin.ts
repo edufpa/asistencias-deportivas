@@ -1,5 +1,7 @@
 import { prisma } from "@/lib/prisma";
+import bcrypt from "bcryptjs";
 import { log } from "@/lib/logger";
+import { MIN_PASSWORD_LENGTH, normalizeEmail, validateEmail } from "@/lib/password";
 import { formatPlayerName } from "@/lib/player";
 import type { McpAuthContext } from "@/lib/mcp/oauth";
 import { mcpForbidden } from "@/lib/mcp/authz";
@@ -201,6 +203,97 @@ export async function updateUser(
   });
 
   return getUser(ctx, { userId: args.userId });
+}
+
+/** Crea un usuario con contraseña inicial (cuenta aprobada). */
+export async function createUser(
+  ctx: McpAuthContext,
+  args: {
+    name: string;
+    email: string;
+    password: string;
+    role?: AppRole;
+    linkedPlayerIds?: string[];
+  }
+) {
+  assertCanManageUsers(ctx);
+  const name = args.name.trim();
+  if (!name) throw new Error("El nombre es requerido");
+  const emailError = validateEmail(args.email);
+  if (emailError) throw new Error(emailError);
+  const email = normalizeEmail(args.email);
+  if (args.password.length < MIN_PASSWORD_LENGTH) {
+    throw new Error(`La contraseña debe tener al menos ${MIN_PASSWORD_LENGTH} caracteres`);
+  }
+  const role = args.role ?? "COACH";
+  if (!canAssignRole(ctx.role, role)) mcpForbidden("No tenés permiso para asignar ese perfil");
+
+  const existing = await prisma.user.findFirst({
+    where: { email: { equals: email, mode: "insensitive" } },
+    select: { id: true },
+  });
+  if (existing) throw new Error("Ya existe un usuario con ese email");
+
+  const user = await prisma.user.create({
+    data: {
+      name,
+      email,
+      passwordHash: await bcrypt.hash(args.password, 10),
+      role,
+      accountStatus: "APPROVED",
+      linkedPlayers:
+        role === "PARENT" && args.linkedPlayerIds?.length
+          ? { create: args.linkedPlayerIds.map((playerId) => ({ playerId })) }
+          : undefined,
+    },
+    select: { id: true },
+  });
+
+  await log({
+    userId: ctx.userId,
+    action: "USER_CREATED",
+    entity: "user",
+    entityId: user.id,
+    detail: `Usuario "${name}" (${email}) creado con rol ${role} vía MCP`,
+  });
+
+  return getUser(ctx, { userId: user.id });
+}
+
+/** Establece una contraseña nueva para un usuario. */
+export async function setUserPassword(
+  ctx: McpAuthContext,
+  args: { userId: string; newPassword: string }
+) {
+  assertCanManageUsers(ctx);
+  if (args.newPassword.length < MIN_PASSWORD_LENGTH) {
+    throw new Error(`La contraseña debe tener al menos ${MIN_PASSWORD_LENGTH} caracteres`);
+  }
+  const target = await prisma.user.findUnique({
+    where: { id: args.userId },
+    select: { name: true, email: true, role: true },
+  });
+  if (!target) throw new Error("Usuario no encontrado");
+  if (args.userId !== ctx.userId && !canAssignRole(ctx.role, normalizeRole(target.role))) {
+    mcpForbidden("No tenés permiso para cambiar la contraseña de este usuario");
+  }
+
+  await prisma.user.update({
+    where: { id: args.userId },
+    data: { passwordHash: await bcrypt.hash(args.newPassword, 10) },
+  });
+  // Invalida enlaces de recuperación pendientes.
+  await prisma.passwordResetToken.deleteMany({ where: { userId: args.userId } });
+
+  await log({
+    userId: ctx.userId,
+    action: "USER_PASSWORD_RESET",
+    entity: "user",
+    entityId: args.userId,
+    detail: `Contraseña de "${target.name}" (${target.email}) cambiada vía MCP`,
+  });
+
+  return { ok: true, userId: args.userId, email: target.email };
 }
 
 /** Registro de actividad del sistema (quién hizo qué). */
