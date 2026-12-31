@@ -1,6 +1,5 @@
 import "server-only";
 
-import type { SessionType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { sendHtmlEmail } from "@/lib/email";
 import { isTemporaryClubEmail } from "@/lib/clubEmail";
@@ -12,6 +11,8 @@ import {
   mondayOf,
   monthBounds,
   previousMonth,
+  withInferredAbsences,
+  type SessionInfo,
   type SummaryRecord,
 } from "@/lib/parentSummaryData";
 import { renderMonthlyEmail, renderWeeklyEmail, type SummaryChild } from "@/lib/parentSummaryEmail";
@@ -47,23 +48,57 @@ function rangeFor(kind: SummaryKind, period: string) {
   return { from: prev.from, to: monthBounds(period).to };
 }
 
-async function loadRecords(playerIds: string[], from: string, to: string) {
-  const rows = await prisma.attendanceRecord.findMany({
-    where: {
-      playerId: { in: playerIds },
-      session: { sessionDate: { gte: new Date(`${from}T00:00:00.000Z`), lte: new Date(`${to}T00:00:00.000Z`) } },
-    },
-    select: { playerId: true, status: true, session: { select: { sessionDate: true, sessionType: true } } },
-  });
-  const byPlayer = new Map<string, SummaryRecord[]>();
+type PlayerForSummary = PlayerInfo & { gender: string };
+
+/**
+ * Asistencias del periodo por jugador. Si el jugador no tiene registro en una sesión de su
+ * categoría (y en esa sesión sí se registró a otros del mismo género), cuenta como falta:
+ * quien no asistió ni figura registrado también recibe el resumen.
+ */
+async function loadRecords(players: PlayerForSummary[], from: string, to: string, year: number) {
+  const range = { gte: new Date(`${from}T00:00:00.000Z`), lte: new Date(`${to}T00:00:00.000Z`) };
+  const playerIds = players.map((p) => p.id);
+  const categories = Array.from(new Set(players.map((p) => resolvePlayerCategory(p, year))));
+
+  const [rows, sessions] = await Promise.all([
+    prisma.attendanceRecord.findMany({
+      where: { playerId: { in: playerIds }, session: { sessionDate: range } },
+      select: { playerId: true, status: true, session: { select: { sessionDate: true, sessionType: true } } },
+    }),
+    prisma.attendanceSession.findMany({
+      where: { sessionDate: range, category: { in: categories } },
+      select: {
+        sessionDate: true,
+        sessionType: true,
+        category: true,
+        records: { select: { player: { select: { gender: true } } } },
+      },
+    }),
+  ]);
+
+  const actual = new Map<string, SummaryRecord[]>();
   for (const r of rows) {
-    const list = byPlayer.get(r.playerId) ?? [];
+    const list = actual.get(r.playerId) ?? [];
     list.push({
       date: r.session.sessionDate.toISOString().slice(0, 10),
-      type: r.session.sessionType as SessionType as SummaryRecord["type"],
+      type: r.session.sessionType as SummaryRecord["type"],
       attended: r.status === "ATTENDED",
     });
-    byPlayer.set(r.playerId, list);
+    actual.set(r.playerId, list);
+  }
+  const sessionInfo: SessionInfo[] = sessions.map((x) => ({
+    date: x.sessionDate.toISOString().slice(0, 10),
+    type: x.sessionType as SummaryRecord["type"],
+    category: x.category,
+    genders: Array.from(new Set(x.records.map((r) => r.player.gender))),
+  }));
+
+  const byPlayer = new Map<string, SummaryRecord[]>();
+  for (const player of players) {
+    byPlayer.set(
+      player.id,
+      withInferredAbsences(actual.get(player.id) ?? [], { category: resolvePlayerCategory(player, year), gender: player.gender }, sessionInfo)
+    );
   }
   return byPlayer;
 }
@@ -107,14 +142,21 @@ export async function runParentSummary(
     where: { role: "PARENT", accountStatus: "APPROVED", linkedPlayers: { some: {} } },
     select: {
       id: true, name: true, email: true,
-      linkedPlayers: { select: { player: { select: { id: true, firstName: true, paternalLastName: true, birthDate: true, isMaster: true } } } },
+      linkedPlayers: { select: { player: { select: { id: true, firstName: true, paternalLastName: true, birthDate: true, isMaster: true, gender: true, playerStatus: true } } } },
     },
   });
   const parents = users.filter((u) => u.email && !isTemporaryClubEmail(u.email));
 
-  const playerIds = Array.from(new Set(parents.flatMap((u) => u.linkedPlayers.map((p) => p.player.id))));
+  const activePlayers = new Map<string, PlayerForSummary>();
+  for (const u of parents) {
+    for (const l of u.linkedPlayers) {
+      if (l.player.playerStatus === "ACTIVE") activePlayers.set(l.player.id, l.player);
+    }
+  }
   const { from, to } = rangeFor(kind, period);
-  const records = playerIds.length ? await loadRecords(playerIds, from, to) : new Map<string, SummaryRecord[]>();
+  const records = activePlayers.size
+    ? await loadRecords(Array.from(activePlayers.values()), from, to, Number(period.slice(0, 4)))
+    : new Map<string, SummaryRecord[]>();
   const logged = await prisma.summaryEmailLog.findMany({ where: { kind, period: periodKey } });
   const done = new Set(logged.map((l) => `${l.userId}:${l.playerId}`));
 
@@ -124,6 +166,7 @@ export async function runParentSummary(
   for (const user of parents) {
     for (const link of user.linkedPlayers) {
       const player = link.player;
+      if (player.playerStatus !== "ACTIVE") continue;
       const recs = records.get(player.id) ?? [];
       const parentName = (user.name ?? "").trim().split(/\s+/)[0] || "familia";
       const mail = render(kind, period, parentName, childOf(player, year), recs, options.appUrl);
@@ -164,7 +207,9 @@ export async function sendSummaryTest(
     select: { id: true, firstName: true, paternalLastName: true, birthDate: true, isMaster: true },
   });
   if (!player) return { ok: false, reason: "Jugador no encontrado" };
-  const recs = (await loadRecords([id], from, end)).get(id) ?? [];
+  const full = await prisma.player.findUnique({ where: { id }, select: { gender: true } });
+  const recs =
+    (await loadRecords([{ ...player, gender: full?.gender ?? "MALE" }], from, end, Number(period.slice(0, 4)))).get(id) ?? [];
   const mail = render(kind, period, "familia", childOf(player, Number(period.slice(0, 4))), recs, appUrl);
   if (mail.empty) return { ok: false, reason: "Ese jugador no tiene asistencias en el periodo" };
   const res = await sendHtmlEmail(to, `[PRUEBA] ${mail.subject}`, mail.html);

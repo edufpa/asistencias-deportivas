@@ -5,6 +5,7 @@ import {
   buildWeekly,
   mondayOf,
   monthToSummarize,
+  withInferredAbsences,
   type SummaryRecord,
 } from "../src/lib/parentSummaryData";
 import { renderMonthlyEmail, renderWeeklyEmail } from "../src/lib/parentSummaryEmail";
@@ -93,5 +94,41 @@ describe("correo", () => {
     const { html } = renderMonthlyEmail({ parentName: "Carolina", child, data: buildMonthly(week, "2027-01"), appUrl: "https://x.test" });
     assert.match(html, /Semana por semana/);
     assert.match(html, /enero de 2027/i);
+  });
+});
+
+describe("quien no asistió ni figura registrado", () => {
+  const sessions = [
+    { date: "2027-01-11", type: "TURNO_MANANA" as const, category: "SUB14", genders: ["MALE"] },
+    { date: "2027-01-12", type: "TURNO_MANANA" as const, category: "SUB14", genders: ["MALE"] },
+    { date: "2027-01-12", type: "PESAS" as const, category: "SUB14", genders: ["FEMALE"] },
+    { date: "2027-01-12", type: "TURNO_TARDE" as const, category: "SUB16", genders: ["MALE"] },
+  ];
+  const player = { category: "SUB14", gender: "MALE" };
+
+  it("sin ningún registro: todas las sesiones de su categoría cuentan como falta", () => {
+    const recs = withInferredAbsences([], player, sessions);
+    assert.equal(recs.length, 2);
+    const w = buildWeekly(recs, "2027-01-17");
+    assert.equal(w.pct, 0);
+    assert.equal(w.total, 2);
+  });
+
+  it("no cuenta sesiones de otra categoría ni donde no se registró su género", () => {
+    const recs = withInferredAbsences([], player, sessions);
+    assert.ok(recs.every((r) => r.type === "TURNO_MANANA"));
+  });
+
+  it("no duplica una sesión donde sí figura", () => {
+    const actual = [{ date: "2027-01-11", type: "TURNO_MANANA" as const, attended: true }];
+    const recs = withInferredAbsences(actual, player, sessions);
+    assert.equal(recs.length, 2);
+    assert.equal(recs.filter((r) => r.attended).length, 1);
+  });
+
+  it("el correo de quien tiene 0% se genera igual", () => {
+    const data = buildWeekly(withInferredAbsences([], player, sessions), "2027-01-17");
+    const { html } = renderWeeklyEmail({ parentName: "Ana", child: { name: "Luis Ejemplo", categoryLabel: "Sub 14" }, data, appUrl: "https://x.test" });
+    assert.match(html, /0%/);
   });
 });

@@ -161,3 +161,26 @@ export function buildMonthly(records: SummaryRecord[], month: string): MonthlyDa
     byType, weeks,
   };
 }
+
+export type SessionInfo = { date: string; type: SummaryType; category: string | null; genders: string[] };
+
+/**
+ * Agrega como falta cada sesión de la categoría del jugador en la que no figura, siempre que
+ * en esa sesión se haya registrado a alguien de su mismo género. Así quien no asistió ni
+ * quedó registrado también aparece con sus faltas.
+ */
+export function withInferredAbsences(
+  actual: SummaryRecord[],
+  player: { category: string; gender: string },
+  sessions: SessionInfo[]
+): SummaryRecord[] {
+  const seen = new Set(actual.map((r) => `${r.date}|${r.type}`));
+  const extra: SummaryRecord[] = [];
+  for (const session of sessions) {
+    if (session.category !== player.category) continue;
+    if (seen.has(`${session.date}|${session.type}`)) continue;
+    if (!session.genders.includes(player.gender)) continue;
+    extra.push({ date: session.date, type: session.type, attended: false });
+  }
+  return [...actual, ...extra];
+}
