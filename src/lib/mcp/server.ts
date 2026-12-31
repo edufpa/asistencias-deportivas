@@ -33,6 +33,34 @@ import {
   listPlayers,
   updatePlayer,
 } from "@/lib/mcp/tools-players-crud";
+import {
+  addPlayersToConvocatoria,
+  createAttendanceSession,
+  createConvocatoria,
+  createMatch,
+  cutPlayer,
+  deleteAttendanceSession,
+  deleteConvocatoria,
+  deleteMatch,
+  removePlayerFromConvocatoria,
+  saveMatchStats,
+  setPlayerCapNumber,
+  updateConvocatoria,
+  updateMatch,
+} from "@/lib/mcp/tools-convocatorias";
+import {
+  createUser,
+  deleteUser,
+  setUserPassword,
+  getUser,
+  listActivityLogs,
+  listAttendanceSeasons,
+  listTestEvaluations,
+  listTests,
+  listUsers,
+  updateUser,
+  usersSummary,
+} from "@/lib/mcp/tools-admin";
 
 const categoryEnum = z.enum(["SUB10", "SUB12", "SUB14", "SUB16", "SUB18", "OPEN", "MASTER"]);
 const sessionTypeEnum = z.enum(["TURNO_MANANA", "TURNO_TARDE", "PESAS"]);
@@ -49,6 +77,8 @@ const eventCategoryEnum = z.enum([
   "OTRAS",
 ]);
 const eventLocationEnum = z.enum(["MEET", "OFICINA", "SALON_NAUTICO", "OTRO"]);
+const roleEnum = z.enum(["SUPER_ADMIN", "COMISION", "DELEGADO", "COACH", "PARENT"]);
+const accountStatusEnum = z.enum(["PENDING", "APPROVED", "REJECTED"]);
 const eventAccessEnum = z.enum(["COMISION", "COACH", "PARENT"]);
 
 const playerInputSchema = {
@@ -103,7 +133,7 @@ function errorResult(err: unknown) {
 export function createAsistenciasMcpServer(ctx: McpAuthContext): McpServer {
   const server = new McpServer({
     name: "asistencias",
-    version: "1.2.0",
+    version: "1.6.0",
   });
 
   server.registerTool(
@@ -555,6 +585,280 @@ export function createAsistenciasMcpServer(ctx: McpAuthContext): McpServer {
         return errorResult(err);
       }
     }
+  );
+
+  function reg<T extends Record<string, z.ZodTypeAny>>(
+    name: string,
+    description: string,
+    inputSchema: T | undefined,
+    handler: (args: z.infer<z.ZodObject<T>>) => Promise<unknown>
+  ) {
+    server.registerTool(
+      name,
+      inputSchema ? { description, inputSchema } : { description },
+      (async (args: z.infer<z.ZodObject<T>>) => {
+        try {
+          return textResult(await handler(args));
+        } catch (err) {
+          return errorResult(err);
+        }
+      }) as never
+    );
+  }
+
+  reg(
+    "create_convocatoria",
+    "Crea una convocatoria (categoría, género, cuerpo técnico opcional).",
+    {
+      name: z.string().min(1),
+      category: categoryEnum,
+      gender: z.enum(["MALE", "FEMALE", "MIXED"]).optional(),
+      description: z.string().optional(),
+      startDate: z.string().optional().describe("YYYY-MM-DD"),
+      coachUserId: z.string().nullable().optional().describe("ID de usuario entrenador (null para quitar)"),
+      assistant1UserId: z.string().nullable().optional(),
+      assistant2UserId: z.string().nullable().optional(),
+      delegateUserId: z.string().nullable().optional(),
+    },
+    (args) => createConvocatoria(ctx, args)
+  );
+  reg(
+    "update_convocatoria",
+    "Edita una convocatoria: nombre, categoría, género, estado (ACTIVE/CLOSED) y cuerpo técnico.",
+    {
+      convocatoriaId: z.string().min(1),
+      name: z.string().optional(),
+      description: z.string().nullable().optional(),
+      category: categoryEnum.optional(),
+      gender: z.enum(["MALE", "FEMALE", "MIXED"]).optional(),
+      status: z.enum(["ACTIVE", "CLOSED"]).optional(),
+      startDate: z.string().optional().describe("YYYY-MM-DD"),
+      coachUserId: z.string().nullable().optional().describe("ID de usuario entrenador (null para quitar)"),
+      assistant1UserId: z.string().nullable().optional(),
+      assistant2UserId: z.string().nullable().optional(),
+      delegateUserId: z.string().nullable().optional(),
+    },
+    (args) => updateConvocatoria(ctx, args)
+  );
+  reg(
+    "delete_convocatoria",
+    "Elimina una convocatoria con sus sesiones, asistencias y partidos. Irreversible; requiere confirm=true.",
+    { convocatoriaId: z.string().min(1), confirm: z.boolean().describe("Debe ser true") },
+    (args) => deleteConvocatoria(ctx, args)
+  );
+  reg(
+    "add_players_to_convocatoria",
+    "Agrega jugadores (por ID) a una convocatoria; ignora los que ya están.",
+    { convocatoriaId: z.string().min(1), playerIds: z.array(z.string()).min(1) },
+    (args) => addPlayersToConvocatoria(ctx, args)
+  );
+  reg(
+    "remove_player_from_convocatoria",
+    "Quita un jugador de una convocatoria (borra su registro en ella).",
+    { convocatoriaId: z.string().min(1), playerId: z.string().min(1) },
+    (args) => removePlayerFromConvocatoria(ctx, args)
+  );
+  reg(
+    "set_player_cap_number",
+    "Asigna el número de gorro (1-15) a un jugador de la convocatoria; null lo quita.",
+    {
+      convocatoriaId: z.string().min(1),
+      playerId: z.string().min(1),
+      capNumber: z.number().int().min(1).max(15).nullable(),
+    },
+    (args) => setPlayerCapNumber(ctx, args)
+  );
+  reg(
+    "cut_player",
+    "Corta a un jugador de la convocatoria, con motivo obligatorio.",
+    {
+      convocatoriaId: z.string().min(1),
+      playerId: z.string().min(1),
+      cutReason: z.string().min(1),
+    },
+    (args) => cutPlayer(ctx, args)
+  );
+  reg(
+    "create_attendance_session",
+    "Crea una sesión de asistencia (fecha + turno) en una convocatoria. Si ya existe, devuelve la existente.",
+    {
+      convocatoriaId: z.string().min(1),
+      sessionDate: z.string().describe("YYYY-MM-DD"),
+      sessionType: sessionTypeEnum,
+    },
+    (args) => createAttendanceSession(ctx, args)
+  );
+  reg(
+    "delete_attendance_session",
+    "Elimina una sesión de asistencia y sus registros. Requiere confirm=true.",
+    { sessionId: z.string().min(1), confirm: z.boolean().describe("Debe ser true") },
+    (args) => deleteAttendanceSession(ctx, args)
+  );
+  reg(
+    "create_match",
+    "Crea un partido (oficial o práctica) en una convocatoria.",
+    {
+      convocatoriaId: z.string().min(1),
+      matchDate: z.string().describe("YYYY-MM-DD"),
+      matchType: z.enum(["OFFICIAL", "PRACTICE"]),
+      opponent: z.string().nullable().optional(),
+      location: z.string().nullable().optional(),
+      homeScore: z.number().int().nullable().optional().describe("Goles propios"),
+      awayScore: z.number().int().nullable().optional().describe("Goles rival"),
+      quarterDuration: z.number().int().nullable().optional().describe("Minutos por cuarto"),
+      notes: z.string().nullable().optional(),
+      evalOverall: z.number().int().min(1).max(4).nullable().optional(),
+      evalAttack: z.number().int().min(1).max(4).nullable().optional(),
+      evalDefense: z.number().int().min(1).max(4).nullable().optional(),
+      evalFinishing: z.number().int().min(1).max(4).nullable().optional(),
+    },
+    (args) => createMatch(ctx, args)
+  );
+  reg(
+    "update_match",
+    "Edita un partido: fecha, tipo, rival, lugar, marcador, notas y evaluaciones (1-4).",
+    {
+      matchId: z.string().min(1),
+      matchDate: z.string().optional().describe("YYYY-MM-DD"),
+      matchType: z.enum(["OFFICIAL", "PRACTICE"]).optional(),
+      opponent: z.string().nullable().optional(),
+      location: z.string().nullable().optional(),
+      homeScore: z.number().int().nullable().optional().describe("Goles propios"),
+      awayScore: z.number().int().nullable().optional().describe("Goles rival"),
+      quarterDuration: z.number().int().nullable().optional().describe("Minutos por cuarto"),
+      notes: z.string().nullable().optional(),
+      evalOverall: z.number().int().min(1).max(4).nullable().optional(),
+      evalAttack: z.number().int().min(1).max(4).nullable().optional(),
+      evalDefense: z.number().int().min(1).max(4).nullable().optional(),
+      evalFinishing: z.number().int().min(1).max(4).nullable().optional(),
+    },
+    (args) => updateMatch(ctx, args)
+  );
+  reg(
+    "delete_match",
+    "Elimina un partido y sus estadísticas. Requiere confirm=true.",
+    { matchId: z.string().min(1), confirm: z.boolean().describe("Debe ser true") },
+    (args) => deleteMatch(ctx, args)
+  );
+  reg(
+    "save_match_stats",
+    "Guarda o actualiza (upsert) estadísticas por jugador y cuarto. Filas con todo en cero se ignoran; no borra las existentes. Los goles deben cuadrar con homeScore.",
+    {
+      matchId: z.string().min(1),
+      stats: z
+        .array(
+          z.object({
+            playerId: z.string(),
+            quarter: z.number().int().min(1).max(8),
+            minutesPlayed: z.number().int().nullable().optional(),
+            goals: z.number().int().min(0).optional(),
+            missedShots: z.number().int().min(0).optional(),
+            exclusionsGenerated: z.number().int().min(0).optional(),
+            exclusionsAgainst: z.number().int().min(0).optional(),
+            penaltiesGenerated: z.number().int().min(0).optional(),
+            penaltiesAgainst: z.number().int().min(0).optional(),
+            assists: z.number().int().min(0).optional(),
+            badPasses: z.number().int().min(0).optional(),
+            counterattacks: z.number().int().min(0).optional(),
+            blocksSteals: z.number().int().min(0).optional(),
+          })
+        )
+        .min(1),
+    },
+    (args) => saveMatchStats(ctx, args)
+  );
+
+  reg(
+    "list_users",
+    "Lista usuarios del sistema con su perfil (SUPER_ADMIN, COMISION, DELEGADO, COACH, PARENT) y estado de cuenta. Solo administración.",
+    {
+      role: roleEnum.optional(),
+      accountStatus: accountStatusEnum.optional(),
+      search: z.string().optional().describe("Nombre o email"),
+      limit: z.number().int().min(1).max(500).optional(),
+    },
+    (args) => listUsers(ctx, args)
+  );
+  reg(
+    "users_summary",
+    "Cantidad de usuarios por perfil y por estado de cuenta, y perfiles disponibles.",
+    undefined,
+    () => usersSummary(ctx)
+  );
+  reg(
+    "get_user",
+    "Detalle de un usuario: perfil, estado y jugadores vinculados.",
+    { userId: z.string().min(1) },
+    (args) => getUser(ctx, args)
+  );
+  reg(
+    "update_user",
+    "Cambia nombre, perfil, estado de cuenta o jugadores vinculados (solo PARENT) de un usuario. Para la contraseña usa set_user_password.",
+    {
+      userId: z.string().min(1),
+      name: z.string().optional(),
+      role: roleEnum.optional(),
+      accountStatus: accountStatusEnum.optional(),
+      linkedPlayerIds: z.array(z.string()).optional().describe("Reemplaza los jugadores vinculados"),
+    },
+    (args) => updateUser(ctx, args)
+  );
+  reg(
+    "create_user",
+    "Crea un usuario (cuenta aprobada) con contraseña inicial, perfil y, si es PARENT, jugadores vinculados.",
+    {
+      name: z.string().min(1),
+      email: z.string().min(3),
+      password: z.string().min(6).describe("Contraseña inicial, mínimo 6 caracteres"),
+      role: roleEnum.optional().describe("Por defecto COACH"),
+      linkedPlayerIds: z.array(z.string()).optional(),
+    },
+    (args) => createUser(ctx, args)
+  );
+  reg(
+    "set_user_password",
+    "Cambia la contraseña de un usuario (mínimo 6 caracteres) e invalida enlaces de recuperación pendientes.",
+    { userId: z.string().min(1), newPassword: z.string().min(6) },
+    (args) => setUserPassword(ctx, args)
+  );
+  reg(
+    "delete_user",
+    "Elimina un usuario de forma irreversible. Requiere confirm=true. Si tiene registros asociados, falla: usa update_user con accountStatus REJECTED.",
+    { userId: z.string().min(1), confirm: z.boolean().describe("Debe ser true") },
+    (args) => deleteUser(ctx, args)
+  );
+  reg(
+    "list_activity_logs",
+    "Registro de actividad (quién hizo qué). Solo administración.",
+    {
+      entity: z.string().optional().describe("player, convocatoria, attendance, match, test, user"),
+      action: z.string().optional(),
+      userId: z.string().optional(),
+      limit: z.number().int().min(1).max(200).optional(),
+    },
+    (args) => listActivityLogs(ctx, args)
+  );
+  reg(
+    "list_tests",
+    "Catálogo de tests (fuerza, natación, antropometría) con cantidad de marcas.",
+    { category: z.enum(["FUERZA", "NATACION", "ANTROPOMETRIA"]).optional() },
+    (args) => listTests(ctx, args)
+  );
+  reg(
+    "list_test_evaluations",
+    "Marcas registradas de tests, filtrables por test o jugador.",
+    {
+      testId: z.string().optional(),
+      playerId: z.string().optional(),
+      limit: z.number().int().min(1).max(500).optional(),
+    },
+    (args) => listTestEvaluations(ctx, args)
+  );
+  reg(
+    "list_attendance_seasons",
+    "Períodos de temporada de asistencia. Solo administración.",
+    undefined,
+    () => listAttendanceSeasons(ctx)
   );
 
   return server;
