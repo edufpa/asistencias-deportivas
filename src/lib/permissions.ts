@@ -1,4 +1,10 @@
-export type AppRole = "SUPER_ADMIN" | "COMISION" | "DELEGADO" | "COACH" | "PARENT";
+export type AppRole =
+  | "SUPER_ADMIN"
+  | "COMISION"
+  | "DELEGADO"
+  | "COACH"
+  | "PREPARADOR_FISICO"
+  | "PARENT";
 
 /** Comisión con permiso para modificar asistencias. */
 export const COMISION_ATTENDANCE_EDITOR_EMAIL = "site.eduardo@gmail.com";
@@ -17,14 +23,22 @@ export function isPesasAttendanceCoach(email: string | null | undefined): boolea
 /** Pantalla /asistencias/pesas: todos los entrenadores, el entrenador de pesas y el editor de comisión. */
 export function canAccessPesasAttendancePage(role: AppRole, email?: string | null): boolean {
   if (!canAccessAsistenciasSheet(role)) return false;
-  if (role === "COACH") return true;
+  if (role === "COACH" || role === "PREPARADOR_FISICO") return true;
   if (isPesasAttendanceCoach(email)) return true;
   return canComisionEditAttendanceAndScores(email);
 }
 
+/** Perfil que solo puede ver la pantalla de pesas. */
+export function isPesasOnlyRole(role: string | null | undefined): boolean {
+  return role === "PREPARADOR_FISICO";
+}
+
 /** UX dedicada: solo menú pesas y redirección al login. */
-export function usesPesasAttendanceDedicatedUx(email: string | null | undefined): boolean {
-  return isPesasAttendanceCoach(email);
+export function usesPesasAttendanceDedicatedUx(
+  email: string | null | undefined,
+  role?: string | null
+): boolean {
+  return isPesasOnlyRole(role) || isPesasAttendanceCoach(email);
 }
 
 export function canComisionEditAttendanceAndScores(email: string | null | undefined): boolean {
@@ -43,6 +57,7 @@ export function normalizeRole(role: string | undefined | null): AppRole {
   if (role === "COMISION") return "COMISION";
   if (role === "DELEGADO") return "DELEGADO";
   if (role === "PARENT") return "PARENT";
+  if (role === "PREPARADOR_FISICO") return "PREPARADOR_FISICO";
   return "COACH";
 }
 
@@ -51,6 +66,7 @@ export const ROLE_LABELS: Record<AppRole, string> = {
   COMISION: "Comisión",
   DELEGADO: "Delegado",
   COACH: "Entrenador",
+  PREPARADOR_FISICO: "Preparador físico",
   PARENT: "Jugador",
 };
 
@@ -59,6 +75,7 @@ export const ASSIGNABLE_ROLES: AppRole[] = [
   "COMISION",
   "DELEGADO",
   "COACH",
+  "PREPARADOR_FISICO",
   "PARENT",
 ];
 
@@ -99,11 +116,11 @@ export function canViewPerformanceScores(role: AppRole): boolean {
 }
 
 export function canAccessTorneos(role: AppRole): boolean {
-  return role !== "PARENT";
+  return role !== "PARENT" && role !== "PREPARADOR_FISICO";
 }
 
 export function canAccessPartidos(role: AppRole): boolean {
-  return role !== "PARENT";
+  return role !== "PARENT" && role !== "PREPARADOR_FISICO";
 }
 
 export function canCreateCoachReport(role: AppRole): boolean {
@@ -119,19 +136,19 @@ export function canAccessInformes(role: AppRole): boolean {
 }
 
 export function canAccessReportes(role: AppRole): boolean {
-  return role !== "PARENT";
+  return role !== "PARENT" && role !== "PREPARADOR_FISICO";
 }
 
 export function canAccessTestsCatalog(role: AppRole): boolean {
-  return role !== "PARENT";
+  return role !== "PARENT" && role !== "PREPARADOR_FISICO";
 }
 
 export function canAccessPlayersList(role: AppRole): boolean {
-  return role !== "PARENT";
+  return role !== "PARENT" && role !== "PREPARADOR_FISICO";
 }
 
 export function canAccessDashboard(role: AppRole): boolean {
-  return role !== "PARENT";
+  return role !== "PARENT" && role !== "PREPARADOR_FISICO";
 }
 
 export function canAccessAdminPanel(role: AppRole): boolean {
@@ -148,7 +165,7 @@ export function canAccessAsistenciasSheet(role: AppRole): boolean {
 
 export function defaultHomePath(role: AppRole, email?: string | null): string {
   if (role === "PARENT") return "/mi-perfil";
-  if (usesPesasAttendanceDedicatedUx(email)) return "/asistencias/pesas";
+  if (usesPesasAttendanceDedicatedUx(email, role)) return "/asistencias/pesas";
   return "/dashboard";
 }
 
@@ -162,22 +179,22 @@ export const canViewPlayerSensitiveData = canViewPlayerContactData;
 
 export function navLinksForRole(role: AppRole, email?: string | null): NavLink[] {
   const links: NavLink[] = [];
-  if (canAccessDashboard(role) && !usesPesasAttendanceDedicatedUx(email)) {
+  if (canAccessDashboard(role) && !usesPesasAttendanceDedicatedUx(email, role)) {
     links.push({ href: "/dashboard", label: "Dashboard" });
   }
-  if (canAccessPlayersList(role) && !usesPesasAttendanceDedicatedUx(email)) {
+  if (canAccessPlayersList(role) && !usesPesasAttendanceDedicatedUx(email, role)) {
     links.push({ href: "/players", label: "Jugadores" });
   }
   if (canAccessAsistenciasSheet(role)) {
     links.push({
-      href: usesPesasAttendanceDedicatedUx(email) ? "/asistencias/pesas" : "/asistencias",
-      label: usesPesasAttendanceDedicatedUx(email) ? "Asistencia Pesas" : "Asistencia",
+      href: usesPesasAttendanceDedicatedUx(email, role) ? "/asistencias/pesas" : "/asistencias",
+      label: usesPesasAttendanceDedicatedUx(email, role) ? "Asistencia Pesas" : "Asistencia",
     });
   }
-  if (role === "COACH" && !usesPesasAttendanceDedicatedUx(email)) {
+  if (role === "COACH" && !usesPesasAttendanceDedicatedUx(email, role)) {
     links.push({ href: "/asistencias/pesas", label: "Asistencia Pesas" });
   }
-  if (canAccessReportes(role) && !usesPesasAttendanceDedicatedUx(email)) {
+  if (canAccessReportes(role) && !usesPesasAttendanceDedicatedUx(email, role)) {
     links.push({ href: "/reportes", label: "Reporte Asistencias" });
   }
   if (role === "PARENT") {
@@ -185,16 +202,16 @@ export function navLinksForRole(role: AppRole, email?: string | null): NavLink[]
   } else if (canAccessTestsCatalog(role)) {
     links.push({ href: "/tests", label: "Tests" });
   }
-  if (canAccessTorneos(role) && !usesPesasAttendanceDedicatedUx(email)) {
+  if (canAccessTorneos(role) && !usesPesasAttendanceDedicatedUx(email, role)) {
     links.push({ href: "/convocatorias", label: "Torneos" });
   }
-  if (canAccessInformes(role) && !usesPesasAttendanceDedicatedUx(email)) {
+  if (canAccessInformes(role) && !usesPesasAttendanceDedicatedUx(email, role)) {
     links.push({ href: "/informes", label: "Informes" });
   }
-  if (canAccessPartidos(role) && !usesPesasAttendanceDedicatedUx(email)) {
+  if (canAccessPartidos(role) && !usesPesasAttendanceDedicatedUx(email, role)) {
     links.push({ href: "/reportes/partidos", label: "Partidos" });
   }
-  if (!usesPesasAttendanceDedicatedUx(email)) {
+  if (!usesPesasAttendanceDedicatedUx(email, role)) {
     links.push({ href: "/calendario", label: "Calendario" });
   }
   return links;

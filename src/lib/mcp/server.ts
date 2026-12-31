@@ -80,7 +80,7 @@ const eventCategoryEnum = z.enum([
   "OTRAS",
 ]);
 const eventLocationEnum = z.enum(["MEET", "OFICINA", "SALON_NAUTICO", "OTRO"]);
-const roleEnum = z.enum(["SUPER_ADMIN", "COMISION", "DELEGADO", "COACH", "PARENT"]);
+const roleEnum = z.enum(["SUPER_ADMIN", "COMISION", "DELEGADO", "COACH", "PREPARADOR_FISICO", "PARENT"]);
 const accountStatusEnum = z.enum(["PENDING", "APPROVED", "REJECTED"]);
 const eventAccessEnum = z.enum(["COMISION", "COACH", "PARENT"]);
 

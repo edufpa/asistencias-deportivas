@@ -9,6 +9,7 @@ import {
 } from "@/lib/mcp/oauth";
 import { MCP_SCOPES } from "@/lib/mcp/config";
 import { verifyMcpUrlToken } from "@/lib/mcp/urlToken";
+import { isPesasOnlyRole } from "@/lib/permissions";
 
 function unauthorizedResponse(): Response {
   const resource = getMcpResourceUrl();
@@ -82,6 +83,13 @@ export async function handleMcpHttpRequest(
     auth = await resolveAuth(token);
   } catch {
     return unauthorizedResponse();
+  }
+
+  if (isPesasOnlyRole(auth.ctx.role)) {
+    return new Response(JSON.stringify({ error: "forbidden" }), {
+      status: 403,
+      headers: { "Content-Type": "application/json" },
+    });
   }
 
   const transport = new WebStandardStreamableHTTPServerTransport({

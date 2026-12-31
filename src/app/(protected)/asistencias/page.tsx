@@ -64,7 +64,7 @@ function AsistenciasPageContent() {
 
   useEffect(() => {
     if (role === "PARENT") router.replace("/mi-perfil");
-    else if (usesPesasAttendanceDedicatedUx(session?.user?.email)) router.replace("/asistencias/pesas");
+    else if (usesPesasAttendanceDedicatedUx(session?.user?.email, role)) router.replace("/asistencias/pesas");
   }, [role, router, session?.user?.email]);
 
   const initialCategory = searchParams.get("category");
