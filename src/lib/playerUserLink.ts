@@ -2,7 +2,10 @@ import type { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { isTemporaryClubEmail } from "@/lib/clubEmail";
 
-export const DEFAULT_PLAYER_ACCOUNT_PASSWORD = "12345";
+/** Contraseña temporal de una cuenta de jugador: su propio DNI (se cambia al completar la cuenta). */
+export function defaultPlayerAccountPassword(documentId: string): string {
+  return documentId.trim().replace(/\s/g, "");
+}
 
 export function playerAccountEmail(documentId: string): string {
   const dni = documentId.trim().replace(/\s/g, "");
@@ -55,7 +58,7 @@ export async function linkPlayerToUserAccount(
       return { linked: false, userCreated: false, userUpdated: false };
     }
     const passwordHash = await bcrypt.hash(
-      options.password ?? DEFAULT_PLAYER_ACCOUNT_PASSWORD,
+      options.password ?? defaultPlayerAccountPassword(player.documentId),
       10
     );
     user = await prisma.user.create({
@@ -70,7 +73,7 @@ export async function linkPlayerToUserAccount(
     userCreated = true;
   } else {
     const passwordHash = await bcrypt.hash(
-      options.password ?? DEFAULT_PLAYER_ACCOUNT_PASSWORD,
+      options.password ?? defaultPlayerAccountPassword(player.documentId),
       10
     );
     await prisma.user.update({

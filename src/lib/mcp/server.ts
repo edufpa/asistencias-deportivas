@@ -52,6 +52,7 @@ import {
   createUser,
   deleteUser,
   listAccess,
+  resetTemporaryPasswords,
   revokeAccess,
   setUserPassword,
   getUser,
@@ -135,7 +136,7 @@ function errorResult(err: unknown) {
 export function createAsistenciasMcpServer(ctx: McpAuthContext): McpServer {
   const server = new McpServer({
     name: "asistencias",
-    version: "1.7.0",
+    version: "1.8.0",
   });
 
   server.registerTool(
@@ -837,6 +838,12 @@ export function createAsistenciasMcpServer(ctx: McpAuthContext): McpServer {
       transferToUserId: z.string().optional().describe("Usuario que hereda sus registros"),
     },
     (args) => deleteUser(ctx, args)
+  );
+  reg(
+    "reset_temporary_passwords",
+    "Pone como contraseña el DNI en las cuentas de jugador que siguen con correo temporal. Por defecto solo simula (dryRun); para aplicar envía dryRun=false y confirm=true.",
+    { confirm: z.boolean(), dryRun: z.boolean().optional().describe("Por defecto true") },
+    (args) => resetTemporaryPasswords(ctx, args)
   );
   reg(
     "list_access",

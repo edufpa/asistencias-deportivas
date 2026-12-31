@@ -1,6 +1,6 @@
 const http = require('http');
 
-const EMAIL = 'site.eduardo@gmail.com';
+const EMAIL = process.env.TEST_EMAIL;
 // We need to test the partidos page access
 // First get CSRF, then login, then access page
 

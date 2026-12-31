@@ -517,6 +517,50 @@ export async function revokeAccess(
   return { ok: true, userId, revoked, accountBlocked: blocked };
 }
 
+/**
+ * Pone como contraseña el DNI en las cuentas de jugador que siguen con correo
+ * temporal. Con dryRun solo cuenta cuántas cambiaría.
+ */
+export async function resetTemporaryPasswords(
+  ctx: McpAuthContext,
+  args: { confirm: boolean; dryRun?: boolean }
+) {
+  assertCanManageUsers(ctx);
+  const dryRun = args.dryRun !== false;
+  if (!dryRun && args.confirm !== true) {
+    throw new Error("Debes enviar confirm=true (y dryRun=false) para aplicar el cambio");
+  }
+
+  const users = await prisma.user.findMany({
+    where: { role: "PARENT", email: { endsWith: "@waterpolo.com", mode: "insensitive" } },
+    select: { id: true, email: true },
+  });
+  const targets = users
+    .map((u) => ({ id: u.id, dni: u.email.split("@")[0].trim() }))
+    .filter((u) => /^\d{6,}$/.test(u.dni));
+
+  if (dryRun) {
+    return { dryRun: true, wouldReset: targets.length, skipped: users.length - targets.length };
+  }
+
+  for (const t of targets) {
+    await prisma.user.update({
+      where: { id: t.id },
+      data: { passwordHash: await bcrypt.hash(t.dni, 10) },
+    });
+  }
+  await prisma.passwordResetToken.deleteMany({ where: { userId: { in: targets.map((t) => t.id) } } });
+
+  await log({
+    userId: ctx.userId,
+    action: "TEMP_PASSWORDS_RESET",
+    entity: "user",
+    detail: `Contraseña temporal = DNI aplicada a ${targets.length} cuentas vía MCP`,
+  });
+
+  return { dryRun: false, reset: targets.length, skipped: users.length - targets.length };
+}
+
 /** Registro de actividad del sistema (quién hizo qué). */
 export async function listActivityLogs(
   ctx: McpAuthContext,
