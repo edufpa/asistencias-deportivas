@@ -68,6 +68,24 @@ enum UserRole {
   OWNER
 }
 
+enum AccessLevel {
+  NONE
+  VIEW
+  EDIT
+}
+
+// Nivel de acceso por perfil y sección. Sin fila = valor por defecto del código.
+model RoleAccess {
+  role      UserRole
+  resource  String
+  level     AccessLevel
+  updatedAt DateTime    @updatedAt
+  updatedBy String?
+
+  @@id([role, resource])
+  @@map("role_access")
+}
+
 model UserPlayer {
   id       String @id @default(cuid())
   userId   String

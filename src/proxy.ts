@@ -2,7 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { isTemporaryClubEmail } from "@/lib/clubEmail";
 import { isSafeCallbackUrl } from "@/lib/mcp/config";
-import { isPesasOnlyRole } from "@/lib/permissions";
+import { isPesasOnlyRole, normalizeRole } from "@/lib/permissions";
+import {
+  apiRequestAllowed,
+  apiResourceForPath,
+  firstAllowedPath,
+  resolveAccessMap,
+  resourceForPage,
+} from "@/lib/accessLevels";
+import { loadAccessOverrides } from "@/lib/accessLevelsServer";
 
 const PESAS_HOME = "/asistencias/pesas";
 
@@ -62,6 +70,24 @@ export async function proxy(req: NextRequest) {
       return NextResponse.json({ error: "Sin permiso para este recurso" }, { status: 403 });
     }
     return NextResponse.redirect(new URL(PESAS_HOME, req.nextUrl));
+  }
+
+  // Niveles de acceso configurables por perfil (Owner siempre tiene todo).
+  if (isLoggedIn && !isLoginPage && !needsAccountSetup) {
+    const pageResource = resourceForPage(pathname);
+    const api = pathname.startsWith("/api/") ? apiResourceForPath(pathname) : null;
+    if (pageResource || api) {
+      const role = normalizeRole(sessionRole);
+      const map = resolveAccessMap(role, await loadAccessOverrides(), email);
+      if (api) {
+        if (!apiRequestAllowed(map[api.id], req.method, api.sharedReads)) {
+          return NextResponse.json({ error: "Sin permiso para este recurso" }, { status: 403 });
+        }
+      } else if (pageResource && map[pageResource] === "NONE") {
+        const dest = firstAllowedPath(map);
+        if (dest !== pathname) return NextResponse.redirect(new URL(dest, req.nextUrl));
+      }
+    }
   }
 
   if (!isLoggedIn && isCompleteAccountPage) {

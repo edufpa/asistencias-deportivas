@@ -1,3 +1,4 @@
+import { listAccessLevels, resetAccessLevels, setAccessLevels } from "@/lib/mcp/tools-access";
 import {
   createAttendanceSeason,
   deleteAttendanceSeason,
@@ -141,7 +142,7 @@ function errorResult(err: unknown) {
 export function createAsistenciasMcpServer(ctx: McpAuthContext): McpServer {
   const server = new McpServer({
     name: "asistencias",
-    version: "1.10.0",
+    version: "1.11.0",
   });
 
   server.registerTool(
@@ -781,6 +782,39 @@ export function createAsistenciasMcpServer(ctx: McpAuthContext): McpServer {
     (args) => saveMatchStats(ctx, args)
   );
 
+  const accessRoleEnum = z.enum(["SUPER_ADMIN", "COMISION", "DELEGADO", "COACH"]);
+  const accessResourceEnum = z.enum([
+    "dashboard", "players", "asistencia_piscina", "asistencia_pesas", "reportes",
+    "torneos", "informes", "tests", "partidos", "calendario", "admin",
+  ]);
+  reg(
+    "list_access_levels",
+    "Matriz de niveles de acceso por perfil y sección (NONE sin acceso, VIEW solo ver, EDIT ver y editar), con el valor por defecto de cada celda. Solo Owner.",
+    undefined,
+    () => listAccessLevels(ctx)
+  );
+  reg(
+    "set_access_levels",
+    "Cambia niveles de acceso de uno o varios perfiles. Perfiles: SUPER_ADMIN, COMISION, DELEGADO, COACH. Secciones: dashboard, players, asistencia_piscina, asistencia_pesas, reportes, torneos, informes, tests, partidos, calendario, admin. Super Admin conserva siempre Administración. Solo Owner.",
+    {
+      changes: z
+        .array(
+          z.object({
+            role: accessRoleEnum,
+            resource: accessResourceEnum,
+            level: z.enum(["NONE", "VIEW", "EDIT"]),
+          })
+        )
+        .min(1),
+    },
+    (args) => setAccessLevels(ctx, args)
+  );
+  reg(
+    "reset_access_levels",
+    "Restaura los niveles de acceso por defecto (todos los perfiles, o solo `role`). Requiere confirm=true. Solo Owner.",
+    { role: accessRoleEnum.optional(), confirm: z.boolean().describe("Debe ser true") },
+    (args) => resetAccessLevels(ctx, args)
+  );
   reg(
     "list_users",
     "Lista usuarios del sistema con su perfil (OWNER, SUPER_ADMIN, COMISION, DELEGADO, COACH, PARENT) y estado de cuenta. Solo administración.",
