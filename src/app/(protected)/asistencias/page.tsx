@@ -330,7 +330,7 @@ function AsistenciasPageContent() {
   return (
     <PageShell width="lg">
       <PageHeader
-        title="Asistencia General"
+        title="Asistencia Piscina"
         description={
           canUsePesasInGeneral
             ? "Registro por categoría según la temporada configurada"
@@ -399,18 +399,20 @@ function AsistenciasPageContent() {
             ))}
           </FilterChipGroup>
 
-          <FilterChipGroup label="Entrenamiento">
-            {sessionOptions.map((opt) => (
-              <FilterChip
-                key={opt.value}
-                active={sessionType === opt.value}
-                onClick={() => handleSessionTypeChange(opt.value)}
-                className="text-base px-4 py-2"
-              >
-                {opt.label}
-              </FilterChip>
-            ))}
-          </FilterChipGroup>
+          {sessionOptions.length > 1 && (
+            <FilterChipGroup label="Entrenamiento">
+              {sessionOptions.map((opt) => (
+                <FilterChip
+                  key={opt.value}
+                  active={sessionType === opt.value}
+                  onClick={() => handleSessionTypeChange(opt.value)}
+                  className="text-base px-4 py-2"
+                >
+                  {opt.label}
+                </FilterChip>
+              ))}
+            </FilterChipGroup>
+          )}
 
           {!readOnly && (
             <Alert>
