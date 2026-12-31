@@ -26,7 +26,6 @@ import {
   loadPesasAttendance,
   savePesasPlayerStatus,
   PESAS_FILTERS,
-  pesasFilterToCategoryGender,
   type PesasFilterId,
 } from "@/lib/pesasAttendance";
 import type { Category } from "@/lib/player";
@@ -40,7 +39,6 @@ export default function PesasAsistenciaPage() {
   const email = session?.user?.email;
   const canAccessPesas = canAccessPesasAttendancePage(role, email);
 
-  const [pesasSchedule, setPesasSchedule] = useState("");
   const [selectedFilter, setSelectedFilter] = useState<PesasFilterId>("SUB16");
   const [sessionDate, setSessionDate] = useState(new Date().toISOString().split("T")[0]);
   const [records, setRecords] = useState<PlayerRecord[]>([]);
@@ -64,22 +62,12 @@ export default function PesasAsistenciaPage() {
   const loadAttendance = useCallback(async () => {
     setLoadingPlayers(true);
     setError("");
-    const filterCategory = pesasFilterToCategoryGender(selectedFilter)?.category;
-    const seasonRes = await fetch(
-      `/api/attendance-season/active?date=${sessionDate}${filterCategory ? `&category=${filterCategory}` : ""}`
-    );
-    setPesasSchedule("");
+    const seasonRes = await fetch(`/api/attendance-season/active?date=${sessionDate}`);
     if (seasonRes.ok) {
       const season = await seasonRes.json();
-      const pesasOption = Array.isArray(season.options)
-        ? (season.options as { value?: string; startTime?: string | null; endTime?: string | null }[]).find(
-            (opt) => opt.value === "PESAS"
-          )
-        : undefined;
-      const pesasEnabled = Boolean(pesasOption);
-      if (pesasOption?.startTime && pesasOption.endTime) {
-        setPesasSchedule(`${pesasOption.startTime}–${pesasOption.endTime}`);
-      }
+      const pesasEnabled =
+        Array.isArray(season.options) &&
+        season.options.some((opt: { value?: string }) => opt.value === "PESAS");
       if (!pesasEnabled) {
         setRecords([]);
         setCurrentSessionId(null);
@@ -178,9 +166,6 @@ export default function PesasAsistenciaPage() {
               onChange={(e) => handleDateChange(e.target.value)}
               className="h-16 text-2xl font-semibold max-w-md"
             />
-            {pesasSchedule && (
-              <p className="text-base font-medium text-muted-foreground">Horario: {pesasSchedule}</p>
-            )}
           </div>
 
           <FilterChipGroup label="Grupo">

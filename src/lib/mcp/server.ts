@@ -70,7 +70,7 @@ import {
   usersSummary,
 } from "@/lib/mcp/tools-admin";
 
-const categoryEnum = z.enum(["SUB10", "SUB12", "SUB14", "SUB15", "SUB16", "SUB18", "OPEN", "MASTER"]);
+const categoryEnum = z.enum(["SUB10", "SUB12", "SUB14", "SUB16", "SUB18", "OPEN", "MASTER"]);
 const sessionTypeEnum = z.enum(["TURNO_MANANA", "TURNO_TARDE", "PESAS"]);
 const attendanceStatusEnum = z.enum(["ATTENDED", "ABSENT_JUSTIFIED", "ABSENT_UNJUSTIFIED"]);
 const eventCategoryEnum = z.enum([
@@ -895,24 +895,11 @@ export function createAsistenciasMcpServer(ctx: McpAuthContext): McpServer {
   );
   reg(
     "list_attendance_seasons",
-    "Temporadas de asistencia con vigencia, fecha efectiva de inicio de entrenamientos y el detalle de cada turno (Piscina 1, Piscina 2, Pesas): días, categorías (vacío = todas) y horarios por día y categoría. Solo administración.",
+    "Temporadas de asistencia con vigencia, fecha efectiva de inicio de entrenamientos y el detalle de cada turno (Piscina 1, Piscina 2, Pesas): días y categorías (vacío = todas). Solo administración.",
     undefined,
     () => listAttendanceSeasons(ctx)
   );
 
-  const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Formato HH:MM (24 horas)");
-  const seasonSlotSchema = z.object({
-    weekdays: z
-      .array(z.number().int().min(0).max(6))
-      .optional()
-      .describe("Días de la semana del horario (0=domingo … 6=sábado). Vacío u omitido = todos los días del turno"),
-    categories: z
-      .array(categoryEnum)
-      .optional()
-      .describe("Categorías con este horario. Vacío u omitido = todas. Un horario con categorías tiene prioridad sobre el de 'todas'"),
-    startTime: timeSchema.describe("Hora de inicio HH:MM"),
-    endTime: timeSchema.describe("Hora de fin HH:MM"),
-  });
   const seasonSessionSchema = z.object({
     sessionType: z
       .enum(["TURNO_MANANA", "TURNO_TARDE", "PESAS"])
@@ -925,10 +912,6 @@ export function createAsistenciasMcpServer(ctx: McpAuthContext): McpServer {
       .array(categoryEnum)
       .optional()
       .describe("Categorías a las que se ofrece el turno de piscina. Vacío u omitido = todas. Se ignora en PESAS"),
-    slots: z
-      .array(seasonSlotSchema)
-      .optional()
-      .describe("Horarios de inicio y fin por día y categoría (también en PESAS, con distintos horarios por categoría y día)"),
   });
   const seasonFields = {
     name: z.string().min(1),
@@ -943,13 +926,13 @@ export function createAsistenciasMcpServer(ctx: McpAuthContext): McpServer {
   };
   reg(
     "create_attendance_season",
-    "Crea una temporada con vigencia, fecha efectiva de inicio de entrenamientos y turnos (Piscina 1, Piscina 2, Pesas), cada uno con categorías, días y horarios por día y categoría. Ejemplo: TURNO_MANANA con categories [SUB14,SUB15,SUB16,SUB18] y slots [{weekdays:[1,3,5], startTime:'06:00', endTime:'07:30'}]. No puede cruzarse con otra temporada. Solo administración.",
+    "Crea una temporada con vigencia, fecha efectiva de inicio de entrenamientos y turnos (Piscina 1, Piscina 2, Pesas), cada uno con categorías y días. Ejemplo: TURNO_MANANA con categories [SUB14,SUB16,SUB18] y TURNO_TARDE sin categories (todas). No puede cruzarse con otra temporada. Solo administración.",
     seasonFields,
     (args) => createAttendanceSeason(ctx, args)
   );
   reg(
     "update_attendance_season",
-    "Reemplaza nombre, vigencia, inicio de entrenamientos y turnos (con sus horarios) de una temporada: envía el conjunto completo. Las sesiones y registros de asistencia ya guardados no se tocan. Solo administración.",
+    "Reemplaza nombre, vigencia, inicio de entrenamientos y turnos de una temporada: envía el conjunto completo. Las sesiones y registros de asistencia ya guardados no se tocan. Solo administración.",
     { id: z.string().min(1), ...seasonFields },
     (args) => updateAttendanceSeason(ctx, args)
   );

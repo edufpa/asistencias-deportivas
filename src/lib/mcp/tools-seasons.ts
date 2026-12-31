@@ -22,12 +22,6 @@ type SeasonArgs = {
     sessionType: "TURNO_MANANA" | "TURNO_TARDE" | "PESAS";
     weekdays?: number[];
     categories?: string[];
-    slots?: {
-      weekdays?: number[];
-      categories?: string[];
-      startTime: string;
-      endTime: string;
-    }[];
   }[];
 };
 
@@ -44,8 +38,8 @@ function validate(args: SeasonArgs): AttendanceSeasonPayload {
 }
 
 /**
- * Periodos con el detalle de cada turno: días, categorías (vacío = todas) y horarios
- * por día y categoría, más la vigencia y la fecha efectiva de inicio de entrenamientos.
+ * Periodos con el detalle de cada turno: días, categorías (vacío = todas),
+ * más la vigencia y la fecha efectiva de inicio de entrenamientos.
  */
 export async function listAttendanceSeasons(ctx: McpAuthContext) {
   assertAdmin(ctx);

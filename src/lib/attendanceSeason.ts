@@ -14,7 +14,6 @@ import {
   weekdayFromDateOnly,
   type AttendanceSeasonPeriodDto,
   type SeasonSessionConfig,
-  type SeasonSlotConfig,
   type SeasonSessionOption,
   validateAttendanceSeasonPayload,
   type AttendanceSeasonPayload,
@@ -35,57 +34,19 @@ type PeriodRow = {
     weekdays: number[];
     categories: Category[];
     sortOrder: number;
-    slots: { weekday: number; categories: Category[]; startTime: string; endTime: string }[];
   }[];
 };
 
 
 
-const SESSION_INCLUDE = { sessions: { include: { slots: true } } } as const;
 
-/** Agrupa los horarios guardados por día en filas con los mismos días/categorías/horas. */
-function groupSlots(
-  rows: { weekday: number; categories: Category[]; startTime: string; endTime: string }[]
-): SeasonSlotConfig[] {
-  const groups = new Map<string, SeasonSlotConfig>();
-  for (const row of rows) {
-    const categories = [...row.categories].sort();
-    const key = `${categories.join(",")}|${row.startTime}|${row.endTime}`;
-    const group = groups.get(key);
-    if (group) group.weekdays.push(row.weekday);
-    else
-      groups.set(key, {
-        weekdays: [row.weekday],
-        categories,
-        startTime: row.startTime,
-        endTime: row.endTime,
-      });
-  }
-  return Array.from(groups.values())
-    .map((g) => ({ ...g, weekdays: [...g.weekdays].sort((a, b) => a - b) }))
-    .sort((a, b) => a.weekdays[0] - b.weekdays[0] || a.startTime.localeCompare(b.startTime));
-}
-
-/** Un registro por día para guardar en la base. */
-export function expandSlotsForDb(slots: SeasonSlotConfig[]) {
-  return slots.flatMap((slot) =>
-    slot.weekdays.map((weekday) => ({
-      weekday,
-      categories: slot.categories,
-      startTime: slot.startTime,
-      endTime: slot.endTime,
-    }))
-  );
-}
-
-/** Datos anidados para crear los turnos de un periodo (con sus horarios). */
+/** Datos anidados para crear los turnos de un periodo. */
 export function sessionsCreateData(sessions: SeasonSessionConfig[]) {
   return sessions.map((session) => ({
     sessionType: session.sessionType,
     weekdays: session.weekdays,
     categories: session.categories,
     sortOrder: session.sortOrder,
-    slots: { create: expandSlotsForDb(session.slots) },
   }));
 }
 
@@ -102,7 +63,6 @@ function toDto(period: PeriodRow): AttendanceSeasonPeriodDto {
         sessionType: s.sessionType,
         weekdays: s.weekdays,
         categories: s.categories,
-        slots: groupSlots(s.slots),
         sortOrder: s.sortOrder,
       })),
   };
@@ -111,7 +71,7 @@ function toDto(period: PeriodRow): AttendanceSeasonPeriodDto {
 export async function listAttendanceSeasonPeriods(): Promise<AttendanceSeasonPeriodDto[]> {
   const periods = await prisma.attendanceSeasonPeriod.findMany({
     orderBy: [{ startDate: "asc" }, { endDate: "asc" }],
-    include: SESSION_INCLUDE,
+    include: { sessions: true },
   });
   return periods.map(toDto);
 }
@@ -121,7 +81,7 @@ export async function findAttendanceSeasonPeriod(
 ): Promise<AttendanceSeasonPeriodDto | null> {
   const period = await prisma.attendanceSeasonPeriod.findUnique({
     where: { id },
-    include: SESSION_INCLUDE,
+    include: { sessions: true },
   });
   return period ? toDto(period) : null;
 }
@@ -138,7 +98,7 @@ export async function getActiveAttendanceSeasonPeriod(
       endDate: { gte: date },
     },
     orderBy: [{ startDate: "desc" }, { endDate: "asc" }],
-    include: SESSION_INCLUDE,
+    include: { sessions: true },
     take: 1,
   });
 
@@ -174,10 +134,7 @@ export async function getAttendanceSeasonOptionsForDate(
     : period.sessions;
   return {
     period,
-    options: buildSeasonSessionOptions(sessions, {
-      weekday: weekdayFromDateOnly(dateOnly),
-      category,
-    }),
+    options: buildSeasonSessionOptions(sessions),
   };
 }
 
@@ -208,7 +165,7 @@ export async function getAttendanceSeasonOptionsForReportRange(
       endDate: { gte: from },
     },
     orderBy: [{ startDate: "asc" }, { endDate: "asc" }],
-    include: SESSION_INCLUDE,
+    include: { sessions: true },
   });
 
   if (periods.length === 0) return fallbackSeasonSessionOptions(true);
@@ -221,7 +178,6 @@ export async function getAttendanceSeasonOptionsForReportRange(
           sessionType: session.sessionType,
           weekdays: [],
           categories: [],
-          slots: [],
           sortOrder: session.sortOrder || SESSION_SORT_ORDER[session.sessionType],
         });
       }

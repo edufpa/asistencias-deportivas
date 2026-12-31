@@ -9,8 +9,8 @@ import {
 
 // Verano: Sub-14/16/18 entrenan mañana y tarde; Sub-12 y Open solo tarde.
 const verano: SeasonSessionConfig[] = [
-  { sessionType: "TURNO_MANANA", weekdays: [], categories: ["SUB14", "SUB16", "SUB18"], slots: [], sortOrder: 1 },
-  { sessionType: "TURNO_TARDE", weekdays: [], categories: [], slots: [], sortOrder: 2 },
+  { sessionType: "TURNO_MANANA", weekdays: [], categories: ["SUB14", "SUB16", "SUB18"], sortOrder: 1 },
+  { sessionType: "TURNO_TARDE", weekdays: [], categories: [], sortOrder: 2 },
 ];
 
 function optionsFor(category: Parameters<typeof sessionAppliesToCategory>[1]) {

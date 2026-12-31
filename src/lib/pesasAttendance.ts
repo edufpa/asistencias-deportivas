@@ -8,18 +8,17 @@ import {
   loadCategoryPlayersOnly,
 } from "@/lib/attendanceSession";
 
-export type PesasFilterId = "SUB14" | "SUB15" | "SUB16" | "SUB18" | "MAYORES" | "FEMENINO";
+export type PesasFilterId = "SUB14" | "SUB16" | "SUB18" | "MAYORES" | "FEMENINO";
 
 export const PESAS_FILTERS: { id: PesasFilterId; label: string }[] = [
   { id: "SUB14", label: "Sub 14" },
-  { id: "SUB15", label: "Sub 15" },
   { id: "SUB16", label: "Sub 16" },
   { id: "SUB18", label: "Sub 18" },
   { id: "MAYORES", label: "Mayores" },
   { id: "FEMENINO", label: "Femenino" },
 ];
 
-const FEMALE_CATEGORIES: Category[] = ["SUB14", "SUB15", "SUB16", "SUB18", "OPEN"];
+const FEMALE_CATEGORIES: Category[] = ["SUB14", "SUB16", "SUB18", "OPEN"];
 
 export function pesasFilterToCategoryGender(
   filter: PesasFilterId
@@ -27,8 +26,6 @@ export function pesasFilterToCategoryGender(
   switch (filter) {
     case "SUB14":
       return { category: "SUB14", gender: "MALE" };
-    case "SUB15":
-      return { category: "SUB15", gender: "MALE" };
     case "SUB16":
       return { category: "SUB16", gender: "MALE" };
     case "SUB18":

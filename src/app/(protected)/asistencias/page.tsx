@@ -411,11 +411,6 @@ function AsistenciasPageContent() {
                   className="text-base px-4 py-2"
                 >
                   {opt.label}
-                  {opt.startTime && opt.endTime && (
-                    <span className="ml-2 text-sm font-normal opacity-80">
-                      {opt.startTime}–{opt.endTime}
-                    </span>
-                  )}
                 </FilterChip>
               ))}
             </FilterChipGroup>
