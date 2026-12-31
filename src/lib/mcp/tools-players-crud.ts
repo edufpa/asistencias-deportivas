@@ -195,8 +195,12 @@ export async function updatePlayer(
   return stripPlayerSensitiveData(player, ctx.role);
 }
 
-export async function deletePlayer(ctx: McpAuthContext, args: { playerId: string }) {
+export async function deletePlayer(
+  ctx: McpAuthContext,
+  args: { playerId: string; confirm: boolean; includeHistory?: boolean }
+) {
   assertCanDeletePlayer(ctx);
+  if (args.confirm !== true) throw new Error("Debes enviar confirm=true para eliminar el jugador");
 
   const player = await prisma.player.findUnique({
     where: { id: args.playerId },
@@ -204,15 +208,38 @@ export async function deletePlayer(ctx: McpAuthContext, args: { playerId: string
   });
   if (!player) throw new Error("Jugador no encontrado");
 
-  await prisma.player.delete({ where: { id: args.playerId } });
+  const [convocatorias, asistencias, evaluaciones, estadisticas, convocadosPartido] = await Promise.all([
+    prisma.convocatoriaPlayer.count({ where: { playerId: args.playerId } }),
+    prisma.attendanceRecord.count({ where: { playerId: args.playerId } }),
+    prisma.testEvaluation.count({ where: { playerId: args.playerId } }),
+    prisma.matchPlayerStat.count({ where: { playerId: args.playerId } }),
+    prisma.matchRosterPlayer.count({ where: { playerId: args.playerId } }),
+  ]);
+  const history = { convocatorias, asistencias, evaluaciones, estadisticas, convocadosPartido };
+  const total = Object.values(history).reduce((a, b) => a + b, 0);
+
+  if (total > 0 && !args.includeHistory) {
+    throw new Error(
+      `El jugador tiene historial (${JSON.stringify(history)}). Envía includeHistory=true para borrarlo junto con todo su historial, o cámbiale el estado a INACTIVE con update_player para conservarlo.`
+    );
+  }
+
+  await prisma.$transaction([
+    prisma.convocatoriaPlayer.deleteMany({ where: { playerId: args.playerId } }),
+    prisma.attendanceRecord.deleteMany({ where: { playerId: args.playerId } }),
+    prisma.testEvaluation.deleteMany({ where: { playerId: args.playerId } }),
+    prisma.matchPlayerStat.deleteMany({ where: { playerId: args.playerId } }),
+    prisma.matchRosterPlayer.deleteMany({ where: { playerId: args.playerId } }),
+    prisma.player.delete({ where: { id: args.playerId } }),
+  ]);
 
   await log({
     userId: ctx.userId,
     action: "PLAYER_DELETED",
     entity: "player",
     entityId: args.playerId,
-    detail: `Jugador "${formatPlayerName(player)}" eliminado vía MCP`,
+    detail: `Jugador "${formatPlayerName(player)}" eliminado vía MCP${total > 0 ? ` junto con su historial ${JSON.stringify(history)}` : ""}`,
   });
 
-  return { ok: true, deletedId: args.playerId, name: formatPlayerName(player) };
+  return { ok: true, deletedId: args.playerId, name: formatPlayerName(player), removedHistory: history };
 }
