@@ -22,7 +22,7 @@ import {
   loadCategoryAttendanceRecords,
   loadCategoryPlayersOnly,
 } from "@/lib/attendanceSession";
-import { hasComisionLikeRole, canAccessAsistenciasSheet, usesPesasAttendanceDedicatedUx } from "@/lib/permissions";
+import { hasComisionLikeRole, isSuperAdminLike, canAccessAsistenciasSheet, usesPesasAttendanceDedicatedUx } from "@/lib/permissions";
 import { useAppRole } from "@/hooks/useAppRole";
 import { useCanEditAttendance } from "@/hooks/useCanEditAttendance";
 import {
@@ -60,7 +60,7 @@ function AsistenciasPageContent() {
   const role = useAppRole();
   const canEdit = useCanEditAttendance();
   const readOnly = !canEdit;
-  const canUsePesasInGeneral = role === "SUPER_ADMIN" || role === "COMISION";
+  const canUsePesasInGeneral = isSuperAdminLike(role) || role === "COMISION";
 
   useEffect(() => {
     if (role === "PARENT") router.replace("/mi-perfil");

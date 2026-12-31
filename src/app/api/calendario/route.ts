@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSessionRole } from "@/lib/auth-session";
 import { prisma } from "@/lib/prisma";
+import { isSuperAdminLike } from "@/lib/permissions";
 import {
   calendarEventsOverlappingMonthWhere,
   getCalendarMonthRange,
@@ -22,6 +23,7 @@ export async function GET(request: Request) {
   const category = searchParams.get("category") as EventCategory | null;
 
   const accessMap: Record<string, EventAccessLevel> = {
+    OWNER: "COMISION",
     SUPER_ADMIN: "COMISION",
     COMISION: "COMISION",
     DELEGADO: "COMISION",
@@ -56,7 +58,7 @@ export async function POST(request: Request) {
   if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { role, userId } = ctx;
-  if (role !== "COMISION" && role !== "DELEGADO" && role !== "COACH" && role !== "SUPER_ADMIN") {
+  if (role !== "COMISION" && role !== "DELEGADO" && role !== "COACH" && !isSuperAdminLike(role)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

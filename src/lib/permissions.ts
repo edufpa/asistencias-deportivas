@@ -1,4 +1,5 @@
 export type AppRole =
+  | "OWNER"
   | "SUPER_ADMIN"
   | "COMISION"
   | "DELEGADO"
@@ -37,6 +38,11 @@ export function canComisionEditAttendanceAndScores(email: string | null | undefi
   return normalizeEmail(email) === COMISION_ATTENDANCE_EDITOR_EMAIL;
 }
 
+/** Owner y Super Admin: mismo poder operativo sobre la plataforma. */
+export function isSuperAdminLike(role: AppRole): boolean {
+  return role === "OWNER" || role === "SUPER_ADMIN";
+}
+
 /** Mismos permisos operativos que comisión (sin super admin). */
 export function hasComisionLikeRole(role: AppRole): boolean {
   return role === "COMISION" || role === "DELEGADO";
@@ -45,6 +51,7 @@ export function hasComisionLikeRole(role: AppRole): boolean {
 /** ADMIN legacy → SUPER_ADMIN */
 export function normalizeRole(role: string | undefined | null): AppRole {
   if (!role) return "COACH";
+  if (role === "OWNER") return "OWNER";
   if (role === "ADMIN" || role === "SUPER_ADMIN") return "SUPER_ADMIN";
   if (role === "COMISION") return "COMISION";
   if (role === "DELEGADO") return "DELEGADO";
@@ -54,6 +61,7 @@ export function normalizeRole(role: string | undefined | null): AppRole {
 }
 
 export const ROLE_LABELS: Record<AppRole, string> = {
+  OWNER: "Owner",
   SUPER_ADMIN: "Super Admin",
   COMISION: "Comisión",
   DELEGADO: "Delegado",
@@ -63,6 +71,7 @@ export const ROLE_LABELS: Record<AppRole, string> = {
 };
 
 export const ASSIGNABLE_ROLES: AppRole[] = [
+  "OWNER",
   "SUPER_ADMIN",
   "COMISION",
   "DELEGADO",
@@ -74,17 +83,21 @@ export const ASSIGNABLE_ROLES: AppRole[] = [
 export type NavLink = { href: string; label: string };
 
 export function canManageUsers(role: AppRole): boolean {
-  return role === "SUPER_ADMIN" || hasComisionLikeRole(role);
+  return isSuperAdminLike(role) || hasComisionLikeRole(role);
 }
 
+/**
+ * Quién puede asignar un perfil o editar a un usuario con ese perfil.
+ * Solo el Owner toca a Super Admin y a otros Owner; el Super Admin gestiona el resto.
+ */
 export function canAssignRole(actor: AppRole, target: AppRole): boolean {
-  if (actor === "SUPER_ADMIN") return true;
-  if (hasComisionLikeRole(actor)) return target !== "SUPER_ADMIN";
-  return false;
+  if (actor === "OWNER") return true;
+  if (target === "OWNER" || target === "SUPER_ADMIN") return false;
+  return actor === "SUPER_ADMIN" || hasComisionLikeRole(actor);
 }
 
 export function canEditPlayers(role: AppRole): boolean {
-  return role === "SUPER_ADMIN" || hasComisionLikeRole(role);
+  return isSuperAdminLike(role) || hasComisionLikeRole(role);
 }
 
 export function canCreatePlayers(role: AppRole): boolean {
@@ -116,7 +129,7 @@ export function canAccessPartidos(role: AppRole): boolean {
 }
 
 export function canCreateCoachReport(role: AppRole): boolean {
-  return role === "COACH" || hasComisionLikeRole(role) || role === "SUPER_ADMIN";
+  return role === "COACH" || hasComisionLikeRole(role) || isSuperAdminLike(role);
 }
 
 export function canViewCoachReports(role: AppRole): boolean {
@@ -144,7 +157,7 @@ export function canAccessDashboard(role: AppRole): boolean {
 }
 
 export function canAccessAdminPanel(role: AppRole): boolean {
-  return role === "SUPER_ADMIN" || hasComisionLikeRole(role);
+  return isSuperAdminLike(role) || hasComisionLikeRole(role);
 }
 
 export function canViewAdminLogs(role: AppRole): boolean {
@@ -163,7 +176,7 @@ export function defaultHomePath(role: AppRole, email?: string | null): string {
 
 /** Contacto, familiares, permisos escolares y fotos de documento — no visible para entrenadores. */
 export function canViewPlayerContactData(role: AppRole): boolean {
-  return role === "SUPER_ADMIN" || hasComisionLikeRole(role) || role === "PARENT";
+  return isSuperAdminLike(role) || hasComisionLikeRole(role) || role === "PARENT";
 }
 
 /** @deprecated Usar canViewPlayerContactData */

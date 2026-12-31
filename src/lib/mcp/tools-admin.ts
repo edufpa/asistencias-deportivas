@@ -160,14 +160,26 @@ export async function updateUser(
     select: { role: true },
   });
   if (!existing) throw new Error("Usuario no encontrado");
-  if (!canAssignRole(ctx.role, normalizeRole(existing.role))) {
-    mcpForbidden("No tenés permiso para editar este usuario");
-  }
-  if (args.role && !canAssignRole(ctx.role, args.role)) {
-    mcpForbidden("No tenés permiso para asignar ese perfil");
-  }
-  if (args.userId === ctx.userId && (args.role || args.accountStatus)) {
-    mcpForbidden("No podés cambiar tu propio perfil ni estado de cuenta");
+
+  // Reclamar la titularidad: un Super Admin puede ascenderse a Owner solo si aún no hay ninguno.
+  const claimingOwnership =
+    args.userId === ctx.userId &&
+    args.role === "OWNER" &&
+    !args.accountStatus &&
+    ctx.role === "SUPER_ADMIN";
+  if (claimingOwnership) {
+    const owners = await prisma.user.count({ where: { role: "OWNER" } });
+    if (owners > 0) mcpForbidden("Ya existe un Owner; solo él puede asignar ese perfil");
+  } else {
+    if (!canAssignRole(ctx.role, normalizeRole(existing.role))) {
+      mcpForbidden("No tenés permiso para editar este usuario");
+    }
+    if (args.role && !canAssignRole(ctx.role, args.role)) {
+      mcpForbidden("No tenés permiso para asignar ese perfil");
+    }
+    if (args.userId === ctx.userId && (args.role || args.accountStatus)) {
+      mcpForbidden("No podés cambiar tu propio perfil ni estado de cuenta");
+    }
   }
 
   const data: Record<string, unknown> = {};

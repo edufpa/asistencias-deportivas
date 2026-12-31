@@ -80,7 +80,7 @@ const eventCategoryEnum = z.enum([
   "OTRAS",
 ]);
 const eventLocationEnum = z.enum(["MEET", "OFICINA", "SALON_NAUTICO", "OTRO"]);
-const roleEnum = z.enum(["SUPER_ADMIN", "COMISION", "DELEGADO", "COACH", "PREPARADOR_FISICO", "PARENT"]);
+const roleEnum = z.enum(["OWNER", "SUPER_ADMIN", "COMISION", "DELEGADO", "COACH", "PREPARADOR_FISICO", "PARENT"]);
 const accountStatusEnum = z.enum(["PENDING", "APPROVED", "REJECTED"]);
 const eventAccessEnum = z.enum(["COMISION", "COACH", "PARENT"]);
 
@@ -778,7 +778,7 @@ export function createAsistenciasMcpServer(ctx: McpAuthContext): McpServer {
 
   reg(
     "list_users",
-    "Lista usuarios del sistema con su perfil (SUPER_ADMIN, COMISION, DELEGADO, COACH, PARENT) y estado de cuenta. Solo administración.",
+    "Lista usuarios del sistema con su perfil (OWNER, SUPER_ADMIN, COMISION, DELEGADO, COACH, PARENT) y estado de cuenta. Solo administración.",
     {
       role: roleEnum.optional(),
       accountStatus: accountStatusEnum.optional(),

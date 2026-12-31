@@ -16,6 +16,7 @@ import {
 } from "@/lib/calendario";
 
 const ACCESS_MAP: Record<string, EventAccessLevel> = {
+  OWNER: "COMISION",
   SUPER_ADMIN: "COMISION",
   COMISION: "COMISION",
   DELEGADO: "COMISION",
