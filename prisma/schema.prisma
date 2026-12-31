@@ -465,6 +465,15 @@ enum MatchType {
 
 // ─── LOGS DE ACTIVIDAD ────────────────────────────────────────────────────────
 
+// Evita enviar dos veces el aviso de "sin asistencia registrada" para la misma fecha.
+model AttendanceAlertLog {
+  date       String   @id
+  sentAt     DateTime @default(now())
+  recipients Int
+
+  @@map("attendance_alert_logs")
+}
+
 model ActivityLog {
   id        String   @id @default(cuid())
   action    String   // e.g. PLAYER_CREATED, CONV_CREATED, PLAYER_CUT, ATTENDANCE_SAVED

@@ -74,3 +74,19 @@ export async function resetAccessLevels(
   const removed = await resetAccessChanges(args.role as AppRole | undefined);
   return { ok: true, removed };
 }
+
+/** Revisa una fecha y, si send=true, envía el aviso de "sin asistencia registrada". Solo administración. */
+export async function runAttendanceAlertCheck(
+  ctx: McpAuthContext,
+  args: { date?: string; send?: boolean }
+) {
+  if (ctx.role !== "OWNER" && ctx.role !== "SUPER_ADMIN") {
+    mcpForbidden("Solo Owner o Super Admin pueden revisar los avisos de asistencia");
+  }
+  const { checkMissingAttendance, limaDateOnly } = await import("@/lib/attendanceAlerts");
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://regatas.tecvi.ai";
+  return checkMissingAttendance(args.date ?? limaDateOnly(-1), {
+    send: args.send === true,
+    appUrl,
+  });
+}

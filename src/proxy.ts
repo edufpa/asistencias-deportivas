@@ -42,6 +42,7 @@ export async function proxy(req: NextRequest) {
     pathname.startsWith("/restablecer-contrasena/") ||
     pathname === "/api/auth/forgot-password" ||
     pathname.startsWith("/api/auth/reset-password/");
+  const isCron = pathname.startsWith("/api/cron/");
   const isMcpPublic =
     pathname.startsWith("/api/mcp") ||
     pathname.startsWith("/.well-known/") ||
@@ -55,6 +56,7 @@ export async function proxy(req: NextRequest) {
     isPublicRegistration ||
     isPublicPasswordReset ||
     isCompleteAccountApi ||
+    isCron ||
     isMcpPublic
   ) {
     return NextResponse.next();

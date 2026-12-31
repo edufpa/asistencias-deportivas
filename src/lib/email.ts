@@ -112,3 +112,47 @@ export async function sendCoachReportEmail(
     return { sent: false, reason: "send_failed" };
   }
 }
+
+/** Aviso a los administradores: ese día de entrenamiento no tiene asistencia registrada. */
+export async function sendMissingAttendanceEmail(
+  to: string[],
+  dateLabel: string,
+  appUrl: string
+): Promise<SendResult> {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const from = process.env.EMAIL_FROM?.trim() ?? "Asistencias <onboarding@resend.dev>";
+  const recipients = to.filter(Boolean);
+  if (!recipients.length) return { sent: false, reason: "no_recipients" };
+  if (!apiKey) {
+    console.warn("[attendance-alert] RESEND_API_KEY no configurada. No se envió el aviso.");
+    return { sent: false, reason: "email_not_configured" };
+  }
+
+  const subject = `Sin asistencia registrada — ${dateLabel}`;
+  const html = `
+    <p>Hola,</p>
+    <p>El <strong>${escapeHtml(dateLabel)}</strong> estaba programado entrenamiento, pero no se registró
+    ninguna asistencia (ni de piscina ni de pesas).</p>
+    <p><a href="${appUrl}/asistencias">Abrir asistencias</a></p>
+    <p style="color:#64748b;font-size:12px;">Regatas Lima — Asistencias Deportivas · aviso automático</p>
+  `.trim();
+
+  let failed = 0;
+  for (const address of recipients) {
+    try {
+      const res = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ from, to: [address], subject, html }),
+      });
+      if (!res.ok) {
+        failed++;
+        console.error("[attendance-alert] Resend error:", res.status, await res.text());
+      }
+    } catch (error) {
+      failed++;
+      console.error("[attendance-alert] send error:", error);
+    }
+  }
+  return failed === recipients.length ? { sent: false, reason: "send_failed" } : { sent: true };
+}

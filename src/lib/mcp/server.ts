@@ -1,4 +1,4 @@
-import { listAccessLevels, resetAccessLevels, setAccessLevels } from "@/lib/mcp/tools-access";
+import { listAccessLevels, resetAccessLevels, runAttendanceAlertCheck, setAccessLevels } from "@/lib/mcp/tools-access";
 import {
   createAttendanceSeason,
   deleteAttendanceSeason,
@@ -142,7 +142,7 @@ function errorResult(err: unknown) {
 export function createAsistenciasMcpServer(ctx: McpAuthContext): McpServer {
   const server = new McpServer({
     name: "asistencias",
-    version: "1.11.0",
+    version: "1.12.0",
   });
 
   server.registerTool(
@@ -814,6 +814,15 @@ export function createAsistenciasMcpServer(ctx: McpAuthContext): McpServer {
     "Restaura los niveles de acceso por defecto (todos los perfiles, o solo `role`). Requiere confirm=true. Solo Owner.",
     { role: accessRoleEnum.optional(), confirm: z.boolean().describe("Debe ser true") },
     (args) => resetAccessLevels(ctx, args)
+  );
+  reg(
+    "check_attendance_alert",
+    "Revisa si una fecha (por defecto ayer, hora de Lima) tenía entrenamiento según la temporada y no tiene ninguna asistencia registrada (piscina o pesas). Por defecto solo simula; con send=true envía el correo a Owner y Super Admins (una sola vez por fecha). El envío automático corre cada día a las 08:30 (Lima). Solo Owner/Super Admin.",
+    {
+      date: z.string().optional().describe("YYYY-MM-DD; por defecto ayer"),
+      send: z.boolean().optional().describe("true para enviar el correo; omitido = solo simular"),
+    },
+    (args) => runAttendanceAlertCheck(ctx, args)
   );
   reg(
     "list_users",
