@@ -3,7 +3,9 @@ import { prisma } from "@/lib/prisma";
 import { getSessionRole, forbidden } from "@/lib/auth-session";
 import { canAccessAdminPanel } from "@/lib/permissions";
 import {
+  findAttendanceSeasonPeriod,
   hasAttendanceSeasonOverlap,
+  sessionsCreateData,
   validateAttendanceSeasonPayload,
 } from "@/lib/attendanceSeason";
 import { parseDateOnlyUtc } from "@/lib/attendanceSeasonShared";
@@ -31,28 +33,23 @@ export async function PUT(req: NextRequest, { params }: Params) {
 
   const startDate = parseDateOnlyUtc(data.startDate)!;
   const endDate = parseDateOnlyUtc(data.endDate)!;
-  const period = await prisma.$transaction(async (tx) => {
+  await prisma.$transaction(async (tx) => {
+    // Solo se reemplaza la configuración de la temporada; las sesiones de asistencia
+    // ya registradas no dependen de ella y no se tocan.
     await tx.attendanceSeasonPeriodSession.deleteMany({ where: { periodId: id } });
-    return tx.attendanceSeasonPeriod.update({
+    await tx.attendanceSeasonPeriod.update({
       where: { id },
       data: {
         name: data.name,
         startDate,
         endDate,
-        sessions: {
-          create: data.sessions.map((session) => ({
-            sessionType: session.sessionType,
-            weekdays: session.weekdays,
-            categories: session.categories,
-            sortOrder: session.sortOrder,
-          })),
-        },
+        trainingStartDate: data.trainingStartDate ? parseDateOnlyUtc(data.trainingStartDate) : null,
+        sessions: { create: sessionsCreateData(data.sessions) },
       },
-      include: { sessions: true },
     });
   });
 
-  return NextResponse.json(period);
+  return NextResponse.json(await findAttendanceSeasonPeriod(id));
 }
 
 export async function DELETE(_req: NextRequest, { params }: Params) {

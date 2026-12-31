@@ -265,8 +265,11 @@ enum SessionType {
 model AttendanceSeasonPeriod {
   id        String   @id @default(cuid())
   name      String
+  // Vigencia de la temporada
   startDate DateTime @db.Date
   endDate   DateTime @db.Date
+  // Fecha efectiva de inicio de entrenamientos (null = desde startDate)
+  trainingStartDate DateTime? @db.Date
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -290,6 +293,7 @@ model AttendanceSeasonPeriodSession {
   @@unique([periodId, sessionType])
   @@map("attendance_season_period_sessions")
 }
+
 
 model AttendanceRecord {
   id               String          @id @default(cuid())

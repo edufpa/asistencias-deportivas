@@ -35,10 +35,10 @@ describe("turnos por categoría", () => {
     }
   });
 
-  it("Sub-12 y Open ven un solo turno, llamado Piscina", () => {
+  it("Sub-12 y Open ven un solo turno (Piscina 2)", () => {
     for (const cat of ["SUB12", "OPEN"] as const) {
       const opts = optionsFor(cat);
-      assert.deepStrictEqual(opts.map((o) => o.label), ["Piscina"]);
+      assert.deepStrictEqual(opts.map((o) => o.label), ["Piscina 2"]);
       assert.strictEqual(opts[0].value, "TURNO_TARDE");
     }
   });

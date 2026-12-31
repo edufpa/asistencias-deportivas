@@ -6,8 +6,10 @@ import { canAccessAdminPanel } from "@/lib/permissions";
 import {
   hasAttendanceSeasonOverlap,
   listAttendanceSeasonPeriods,
+  sessionsCreateData,
   validateAttendanceSeasonPayload,
   type AttendanceSeasonPayload,
+  type AttendanceSeasonPayloadInput,
 } from "@/lib/attendanceSeason";
 import { parseDateOnlyUtc } from "@/lib/attendanceSeasonShared";
 
@@ -15,6 +17,7 @@ type SeasonArgs = {
   name: string;
   startDate: string;
   endDate: string;
+  trainingStartDate?: string | null;
   sessions: {
     sessionType: "TURNO_MANANA" | "TURNO_TARDE" | "PESAS";
     weekdays?: number[];
@@ -29,12 +32,15 @@ function assertAdmin(ctx: McpAuthContext): void {
 }
 
 function validate(args: SeasonArgs): AttendanceSeasonPayload {
-  const result = validateAttendanceSeasonPayload(args as unknown as Partial<AttendanceSeasonPayload>);
+  const result = validateAttendanceSeasonPayload(args as AttendanceSeasonPayloadInput);
   if (!result.ok) throw new Error(result.error);
   return result.data;
 }
 
-/** Periodos con el detalle de cada turno: días de la semana y categorías (vacío = todas). */
+/**
+ * Periodos con el detalle de cada turno: días, categorías (vacío = todas),
+ * más la vigencia y la fecha efectiva de inicio de entrenamientos.
+ */
 export async function listAttendanceSeasons(ctx: McpAuthContext) {
   assertAdmin(ctx);
   const periods = await listAttendanceSeasonPeriods();
@@ -53,14 +59,8 @@ export async function createAttendanceSeason(ctx: McpAuthContext, args: SeasonAr
       name: data.name,
       startDate: parseDateOnlyUtc(data.startDate)!,
       endDate: parseDateOnlyUtc(data.endDate)!,
-      sessions: {
-        create: data.sessions.map((s) => ({
-          sessionType: s.sessionType,
-          weekdays: s.weekdays,
-          categories: s.categories,
-          sortOrder: s.sortOrder,
-        })),
-      },
+      trainingStartDate: data.trainingStartDate ? parseDateOnlyUtc(data.trainingStartDate) : null,
+      sessions: { create: sessionsCreateData(data.sessions) },
     },
     select: { id: true },
   });
@@ -98,14 +98,8 @@ export async function updateAttendanceSeason(ctx: McpAuthContext, args: SeasonAr
         name: data.name,
         startDate: parseDateOnlyUtc(data.startDate)!,
         endDate: parseDateOnlyUtc(data.endDate)!,
-        sessions: {
-          create: data.sessions.map((s) => ({
-            sessionType: s.sessionType,
-            weekdays: s.weekdays,
-            categories: s.categories,
-            sortOrder: s.sortOrder,
-          })),
-        },
+        trainingStartDate: data.trainingStartDate ? parseDateOnlyUtc(data.trainingStartDate) : null,
+        sessions: { create: sessionsCreateData(data.sessions) },
       },
     });
   });

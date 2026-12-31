@@ -4,6 +4,7 @@ import type { Category, SessionType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import {
   buildSeasonSessionOptions,
+  effectiveTrainingStart,
   fallbackSeasonSessionOptions,
   normalizeDateOnly,
   parseDateOnlyUtc,
@@ -14,13 +15,20 @@ import {
   type AttendanceSeasonPeriodDto,
   type SeasonSessionConfig,
   type SeasonSessionOption,
+  validateAttendanceSeasonPayload,
+  type AttendanceSeasonPayload,
+  type AttendanceSeasonPayloadInput,
 } from "@/lib/attendanceSeasonShared";
+
+export { validateAttendanceSeasonPayload };
+export type { AttendanceSeasonPayload, AttendanceSeasonPayloadInput };
 
 type PeriodRow = {
   id: string;
   name: string;
   startDate: Date;
   endDate: Date;
+  trainingStartDate: Date | null;
   sessions: {
     sessionType: SessionType;
     weekdays: number[];
@@ -29,14 +37,18 @@ type PeriodRow = {
   }[];
 };
 
-const VALID_CATEGORIES: Category[] = ["SUB10", "SUB12", "SUB14", "SUB16", "SUB18", "OPEN", "MASTER"];
 
-export type AttendanceSeasonPayload = {
-  name: string;
-  startDate: string;
-  endDate: string;
-  sessions: SeasonSessionConfig[];
-};
+
+
+/** Datos anidados para crear los turnos de un periodo. */
+export function sessionsCreateData(sessions: SeasonSessionConfig[]) {
+  return sessions.map((session) => ({
+    sessionType: session.sessionType,
+    weekdays: session.weekdays,
+    categories: session.categories,
+    sortOrder: session.sortOrder,
+  }));
+}
 
 function toDto(period: PeriodRow): AttendanceSeasonPeriodDto {
   return {
@@ -44,6 +56,7 @@ function toDto(period: PeriodRow): AttendanceSeasonPeriodDto {
     name: period.name,
     startDate: normalizeDateOnly(period.startDate),
     endDate: normalizeDateOnly(period.endDate),
+    trainingStartDate: period.trainingStartDate ? normalizeDateOnly(period.trainingStartDate) : null,
     sessions: [...period.sessions]
       .sort((a, b) => a.sortOrder - b.sortOrder)
       .map((s) => ({
@@ -110,13 +123,19 @@ export async function getAttendanceSeasonOptionsForDate(
   options: SeasonSessionOption[];
 }> {
   const period = await getActiveAttendanceSeasonPeriod(dateOnly);
-  if (!period || period.sessions.length === 0) {
+  if (!period) return { period, options: fallbackSeasonSessionOptions(true) };
+  // Antes de la fecha efectiva de inicio no hay entrenamientos.
+  if (dateOnly < effectiveTrainingStart(period)) return { period, options: [] };
+  if (period.sessions.length === 0) {
     return { period, options: fallbackSeasonSessionOptions(true) };
   }
   const sessions = category
     ? period.sessions.filter((session) => sessionAppliesToCategory(session, category))
     : period.sessions;
-  return { period, options: buildSeasonSessionOptions(sessions) };
+  return {
+    period,
+    options: buildSeasonSessionOptions(sessions),
+  };
 }
 
 export async function isSessionTypeEnabledForDate(
@@ -126,6 +145,7 @@ export async function isSessionTypeEnabledForDate(
 ): Promise<boolean> {
   const period = await getActiveAttendanceSeasonPeriod(dateOnly);
   if (!period) return true;
+  if (dateOnly < effectiveTrainingStart(period)) return false;
   return period.sessions.some(
     (session) =>
       session.sessionType === sessionType &&
@@ -180,48 +200,6 @@ export async function resolveSeasonReportDateRange(
   const to = new Date(season.endDate);
   to.setUTCHours(23, 59, 59, 999);
   return { from: season.startDate, to };
-}
-
-export function validateAttendanceSeasonPayload(
-  body: Partial<AttendanceSeasonPayload>
-): { ok: true; data: AttendanceSeasonPayload } | { ok: false; error: string } {
-  const name = String(body.name ?? "").trim();
-  const startDate = String(body.startDate ?? "");
-  const endDate = String(body.endDate ?? "");
-  const start = parseDateOnlyUtc(startDate);
-  const end = parseDateOnlyUtc(endDate);
-  const sessions = Array.isArray(body.sessions) ? body.sessions : [];
-
-  if (!name) return { ok: false, error: "El nombre del periodo es requerido" };
-  if (!start || !end) return { ok: false, error: "Fechas inválidas" };
-  if (start > end) return { ok: false, error: "La fecha de inicio no puede ser posterior al fin" };
-  if (sessions.length === 0) return { ok: false, error: "Seleccioná al menos un turno" };
-
-  const seen = new Set<SessionType>();
-  const normalized: SeasonSessionConfig[] = [];
-  for (const session of sessions) {
-    if (!["TURNO_MANANA", "TURNO_TARDE", "PESAS"].includes(session.sessionType)) {
-      return { ok: false, error: "Turno inválido" };
-    }
-    if (seen.has(session.sessionType)) return { ok: false, error: "Hay turnos duplicados" };
-    seen.add(session.sessionType);
-    const weekdays = Array.isArray(session.weekdays)
-      ? session.weekdays.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
-      : [];
-    // Pesas no se asigna por categoría: tiene su propia pantalla con grupos.
-    const categories =
-      session.sessionType === "PESAS" || !Array.isArray(session.categories)
-        ? []
-        : Array.from(new Set(session.categories.filter((c) => VALID_CATEGORIES.includes(c))));
-    normalized.push({
-      sessionType: session.sessionType,
-      weekdays: Array.from(new Set(weekdays)),
-      categories,
-      sortOrder: session.sortOrder || SESSION_SORT_ORDER[session.sessionType],
-    });
-  }
-
-  return { ok: true, data: { name, startDate, endDate, sessions: normalized } };
 }
 
 export async function hasAttendanceSeasonOverlap(input: {

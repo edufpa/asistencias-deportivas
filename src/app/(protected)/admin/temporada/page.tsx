@@ -28,21 +28,25 @@ import {
   type AttendanceSeasonPeriodDto,
 } from "@/lib/attendanceSeasonShared";
 
-type SessionDraft = Record<
-  SessionType,
-  { enabled: boolean; weekdays: number[]; categories: Category[] }
->;
+type SessionEntry = {
+  enabled: boolean;
+  weekdays: number[];
+  categories: Category[];
+};
+type SessionDraft = Record<SessionType, SessionEntry>;
 type FormState = {
   id: string | null;
   name: string;
   startDate: string;
   endDate: string;
+  /** Fecha efectiva de inicio de entrenamientos ("" = desde el inicio de la vigencia) */
+  trainingStartDate: string;
   sessions: SessionDraft;
 };
 
 const SESSION_CHOICES: { value: SessionType; label: string; description: string }[] = [
-  { value: "TURNO_MANANA", label: "Mañana", description: "Piscina 1 si hay dos turnos" },
-  { value: "TURNO_TARDE", label: "Tarde", description: "Piscina o Piscina 2 según el periodo" },
+  { value: "TURNO_MANANA", label: "Piscina 1", description: "Primer turno de piscina" },
+  { value: "TURNO_TARDE", label: "Piscina 2", description: "Segundo turno de piscina" },
   { value: "PESAS", label: "Pesas", description: "Entrenamiento de gimnasio" },
 ];
 
@@ -57,6 +61,7 @@ function emptyForm(): FormState {
     name: "",
     startDate: today,
     endDate: today,
+    trainingStartDate: "",
     sessions: {
       TURNO_MANANA: { enabled: true, weekdays: [], categories: [] },
       TURNO_TARDE: { enabled: true, weekdays: [], categories: [] },
@@ -71,6 +76,7 @@ function formFromPeriod(period: AttendanceSeasonPeriodDto): FormState {
   form.name = period.name;
   form.startDate = period.startDate;
   form.endDate = period.endDate;
+  form.trainingStartDate = period.trainingStartDate ?? "";
   for (const choice of SESSION_CHOICES) {
     const session = period.sessions.find((s) => s.sessionType === choice.value);
     form.sessions[choice.value] = {
@@ -87,6 +93,7 @@ function payloadFromForm(form: FormState) {
     name: form.name,
     startDate: form.startDate,
     endDate: form.endDate,
+    trainingStartDate: form.trainingStartDate || null,
     sessions: SESSION_CHOICES.filter((choice) => form.sessions[choice.value].enabled).map(
       (choice) => ({
         sessionType: choice.value,
@@ -112,6 +119,7 @@ function periodSessionLabels(period: AttendanceSeasonPeriodDto) {
     categoryText: describeCategories(session.categories ?? []),
   }));
 }
+
 
 function TemporadaAdminContent() {
   const [periods, setPeriods] = useState<AttendanceSeasonPeriodDto[]>([]);
@@ -151,7 +159,7 @@ function TemporadaAdminContent() {
 
   function updateSession(
     sessionType: SessionType,
-    next: Partial<{ enabled: boolean; weekdays: number[]; categories: Category[] }>
+    next: Partial<SessionEntry>
   ) {
     setForm((prev) => ({
       ...prev,
@@ -208,15 +216,14 @@ function TemporadaAdminContent() {
     <PageShell>
       <PageHeader
         title="Configurador de temporada"
-        description="Define qué entrenamientos aparecen por rango de fechas y días de la semana."
+        description="Define la vigencia de cada temporada, cuándo empiezan los entrenamientos y los turnos, días y categorías."
         actions={<Button onClick={openCreate}>+ Nuevo periodo</Button>}
       />
 
       <Card>
         <CardContent className="py-4 text-sm text-muted-foreground">
-          Si un día tiene un solo turno de piscina, se mostrará como <strong>Piscina</strong>.
-          Si tiene mañana y tarde, se mostrará como <strong>Piscina 1</strong> y{" "}
-          <strong>Piscina 2</strong>. Cada turno puede asignarse solo a ciertas categorías (por ejemplo,
+          Los turnos de piscina se llaman <strong>Piscina 1</strong> y <strong>Piscina 2</strong>.
+          Cada turno puede asignarse solo a ciertas categorías (por ejemplo,
           mañana y tarde para Sub-14, Sub-16 y Sub-18, y un solo turno para Sub-12 y Open). Sin categorías
           marcadas, el turno aplica a todas. Los reportes pueden elegir estos periodos directamente.
         </CardContent>
@@ -240,7 +247,8 @@ function TemporadaAdminContent() {
                       {period.name}
                     </CardTitle>
                     <p className="mt-1 text-sm text-muted-foreground">
-                      {period.startDate} → {period.endDate}
+                      Vigencia: {period.startDate} → {period.endDate}
+                      {period.trainingStartDate && ` · Entrenamientos desde ${period.trainingStartDate}`}
                     </p>
                   </div>
                   <div className="flex gap-2">
@@ -289,7 +297,7 @@ function TemporadaAdminContent() {
                 />
               </div>
               <div className="space-y-1">
-                <Label>Desde</Label>
+                <Label>Vigencia desde</Label>
                 <Input
                   type="date"
                   value={form.startDate}
@@ -297,13 +305,28 @@ function TemporadaAdminContent() {
                 />
               </div>
               <div className="space-y-1">
-                <Label>Hasta</Label>
+                <Label>Vigencia hasta</Label>
                 <Input
                   type="date"
                   value={form.endDate}
                   onChange={(e) => setForm({ ...form, endDate: e.target.value })}
                 />
               </div>
+            </div>
+
+            <div className="space-y-1">
+              <Label>Inicio efectivo de entrenamientos</Label>
+              <Input
+                type="date"
+                className="w-44"
+                value={form.trainingStartDate}
+                min={form.startDate}
+                max={form.endDate}
+                onChange={(e) => setForm({ ...form, trainingStartDate: e.target.value })}
+              />
+              <p className="text-xs text-muted-foreground">
+                Opcional. Antes de esta fecha no se ofrecen turnos. Vacío = desde el inicio de la vigencia.
+              </p>
             </div>
 
             <div className="space-y-3">

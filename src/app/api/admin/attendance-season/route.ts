@@ -5,6 +5,7 @@ import { canAccessAdminPanel } from "@/lib/permissions";
 import {
   hasAttendanceSeasonOverlap,
   listAttendanceSeasonPeriods,
+  sessionsCreateData,
   validateAttendanceSeasonPayload,
 } from "@/lib/attendanceSeason";
 import { parseDateOnlyUtc } from "@/lib/attendanceSeasonShared";
@@ -43,17 +44,12 @@ export async function POST(req: NextRequest) {
       name: data.name,
       startDate,
       endDate,
-      sessions: {
-        create: data.sessions.map((session) => ({
-          sessionType: session.sessionType,
-          weekdays: session.weekdays,
-          categories: session.categories,
-          sortOrder: session.sortOrder,
-        })),
-      },
+      trainingStartDate: data.trainingStartDate ? parseDateOnlyUtc(data.trainingStartDate) : null,
+      sessions: { create: sessionsCreateData(data.sessions) },
     },
-    include: { sessions: true },
+    select: { id: true },
   });
 
-  return NextResponse.json(period, { status: 201 });
+  const created = (await listAttendanceSeasonPeriods()).find((p) => p.id === period.id);
+  return NextResponse.json(created, { status: 201 });
 }
