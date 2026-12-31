@@ -9,22 +9,14 @@ export type AppRole =
 /** Comisión con permiso para modificar asistencias. */
 export const COMISION_ATTENDANCE_EDITOR_EMAIL = "site.eduardo@gmail.com";
 
-/** Entrenador de pesas: pantalla simplificada de asistencia. */
-export const PESAS_ATTENDANCE_EMAIL = "jmgarayar@gmail.com";
-
 export function normalizeEmail(email: string | null | undefined): string {
   return (email ?? "").trim().toLowerCase();
-}
-
-export function isPesasAttendanceCoach(email: string | null | undefined): boolean {
-  return normalizeEmail(email) === PESAS_ATTENDANCE_EMAIL;
 }
 
 /** Pantalla /asistencias/pesas: todos los entrenadores, el entrenador de pesas y el editor de comisión. */
 export function canAccessPesasAttendancePage(role: AppRole, email?: string | null): boolean {
   if (!canAccessAsistenciasSheet(role)) return false;
   if (role === "COACH" || role === "PREPARADOR_FISICO") return true;
-  if (isPesasAttendanceCoach(email)) return true;
   return canComisionEditAttendanceAndScores(email);
 }
 
@@ -38,7 +30,7 @@ export function usesPesasAttendanceDedicatedUx(
   email: string | null | undefined,
   role?: string | null
 ): boolean {
-  return isPesasOnlyRole(role) || isPesasAttendanceCoach(email);
+  return isPesasOnlyRole(role);
 }
 
 export function canComisionEditAttendanceAndScores(email: string | null | undefined): boolean {
@@ -105,7 +97,7 @@ export function canDeletePlayers(role: AppRole): boolean {
 
 export function canEditAttendance(role: AppRole, email?: string | null): boolean {
   if (role === "PARENT") return false;
-  if (isPesasAttendanceCoach(email)) return true;
+  if (isPesasOnlyRole(role)) return true;
   if (hasComisionLikeRole(role)) return canComisionEditAttendanceAndScores(email);
   return true;
 }
