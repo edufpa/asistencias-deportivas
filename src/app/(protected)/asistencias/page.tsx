@@ -349,7 +349,7 @@ function AsistenciasPageContent() {
 
       <Card>
         <CardHeader className="py-3 px-4">
-          <CardTitle className="text-sm font-semibold">
+          <CardTitle className="text-base font-semibold">
             {CATEGORY_LABELS[selectedCategory]} ·{" "}
             {PLAYER_GENDER_OPTIONS.find((g) => g.value === selectedGender)?.label} ·{" "}
             {activeSessionLabel}
@@ -368,6 +368,7 @@ function AsistenciasPageContent() {
                   key={cat}
                   active={selectedCategory === cat}
                   onClick={() => handleCategoryChange(cat)}
+                  className="text-base px-4 py-2"
                 >
                   {CATEGORY_LABELS[cat]}
                 </FilterChip>
@@ -379,6 +380,7 @@ function AsistenciasPageContent() {
                   key={opt.value}
                   active={selectedGender === opt.value}
                   onClick={() => handleGenderChange(opt.value)}
+                  className="text-base px-4 py-2"
                 >
                   {opt.label}
                 </FilterChip>
@@ -387,14 +389,14 @@ function AsistenciasPageContent() {
           </FilterPanel>
 
           <div className="flex flex-col sm:flex-row sm:items-end gap-3">
-            <div className="space-y-1 sm:w-40">
-              <Label htmlFor="sessionDate" className="text-xs text-muted-foreground">Fecha</Label>
+            <div className="space-y-1 sm:w-72">
+              <Label htmlFor="sessionDate" className="text-sm font-medium text-muted-foreground">Fecha</Label>
               <Input
                 id="sessionDate"
                 type="date"
                 value={sessionDate}
                 onChange={(e) => handleDateChange(e.target.value)}
-                className="h-8 text-sm"
+                className="h-16 text-2xl font-semibold"
               />
             </div>
             <div className="flex-1 space-y-1">
@@ -404,6 +406,7 @@ function AsistenciasPageContent() {
                     key={opt.value}
                     active={sessionType === opt.value}
                     onClick={() => handleSessionTypeChange(opt.value)}
+                    className="text-base px-4 py-2"
                   >
                     {opt.label}
                   </FilterChip>
@@ -421,7 +424,7 @@ function AsistenciasPageContent() {
 
       <Card>
         <CardHeader className="py-3 px-4 pb-2">
-          <CardTitle className="text-sm font-semibold">
+          <CardTitle className="text-base font-semibold">
             Jugadores ({records.length})
           </CardTitle>
         </CardHeader>
