@@ -6,6 +6,8 @@ import { usePathname } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
 import { cn } from "@/lib/utils";
 import { useAppRole } from "@/hooks/useAppRole";
+import { useAccessMap } from "@/hooks/useAccessMap";
+import { isNavLinkAllowed } from "@/lib/accessLevels";
 import { navLinksForRole, canAccessAdminPanel, ROLE_LABELS, defaultHomePath } from "@/lib/permissions";
 import { ClubLogo } from "@/components/ClubLogo";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -26,6 +28,7 @@ import {
   X,
   KeyRound,
   CalendarDays,
+  ShieldCheck,
 } from "lucide-react";
 
 const adminLinks = [
@@ -33,6 +36,7 @@ const adminLinks = [
   { href: "/admin/temporada", label: "Temporada", icon: CalendarDays },
   { href: "/admin/logs", label: "Actividad", icon: ScrollText },
 ];
+const ownerAdminLinks = [{ href: "/admin/niveles-acceso", label: "Niveles de acceso", icon: ShieldCheck }];
 
 const navIcons: Record<string, ComponentType<{ className?: string }>> = {
   "/dashboard": LayoutDashboard,
@@ -85,7 +89,10 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const { data: session } = useSession();
   const role = useAppRole();
-  const navLinks = navLinksForRole(role, session?.user?.email);
+  const accessMap = useAccessMap();
+  const navLinks = navLinksForRole(role, session?.user?.email).filter((link) =>
+    isNavLinkAllowed(link.href, accessMap)
+  );
   const showAdmin = canAccessAdminPanel(role);
   const homeHref = defaultHomePath(role, session?.user?.email);
 
@@ -123,7 +130,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
             <p className="px-3 mt-5 mb-2 text-[10px] font-semibold uppercase tracking-wider text-sky-300/70">
               Administración
             </p>
-            {adminLinks.map((link) => (
+            {[...adminLinks, ...(role === "OWNER" ? ownerAdminLinks : [])].map((link) => (
               <NavItem
                 key={link.href}
                 href={link.href}

@@ -1,0 +1,76 @@
+import type { McpAuthContext } from "@/lib/mcp/oauth";
+import { mcpForbidden } from "@/lib/mcp/authz";
+import {
+  ACCESS_RESOURCES,
+  CONFIGURABLE_ROLES,
+  defaultAccessLevel,
+  resolveAccessLevel,
+  type AccessLevel,
+  type AccessResource,
+} from "@/lib/accessLevels";
+import {
+  loadAccessOverrides,
+  resetAccessChanges,
+  saveAccessChanges,
+  validateAccessChange,
+  type AccessChange,
+} from "@/lib/accessLevelsServer";
+import type { AppRole } from "@/lib/permissions";
+
+function assertOwner(ctx: McpAuthContext): void {
+  if (ctx.role !== "OWNER") mcpForbidden("Solo el Owner puede gestionar los niveles de acceso");
+}
+
+/** Matriz de niveles de acceso por perfil y sección (NONE = sin acceso, VIEW = solo ver, EDIT = ver y editar). */
+export async function listAccessLevels(ctx: McpAuthContext) {
+  assertOwner(ctx);
+  const overrides = await loadAccessOverrides();
+  return {
+    levels: ["NONE", "VIEW", "EDIT"],
+    resources: ACCESS_RESOURCES.map((r) => ({ id: r.id, label: r.label })),
+    roles: CONFIGURABLE_ROLES.map((role) => ({
+      role,
+      access: Object.fromEntries(
+        ACCESS_RESOURCES.map((r) => {
+          const level = resolveAccessLevel(role, r.id, overrides);
+          const def = defaultAccessLevel(role, r.id);
+          return [r.id, { level, default: def, changed: level !== def }];
+        })
+      ),
+    })),
+    fixed: "OWNER tiene todo; PARENT (Jugador) y PREPARADOR_FISICO tienen acceso fijo.",
+  };
+}
+
+export async function setAccessLevels(
+  ctx: McpAuthContext,
+  args: { changes: { role: string; resource: string; level: string }[] }
+) {
+  assertOwner(ctx);
+  for (const c of args.changes) {
+    const problem = validateAccessChange(c.role, c.resource, c.level);
+    if (problem) throw new Error(`${c.role}/${c.resource}: ${problem}`);
+  }
+  await saveAccessChanges(
+    args.changes.map((c) => ({
+      role: c.role as AppRole,
+      resource: c.resource as AccessResource,
+      level: c.level as AccessLevel,
+    })) satisfies AccessChange[],
+    ctx.userId
+  );
+  return { ok: true, updated: args.changes.length };
+}
+
+export async function resetAccessLevels(
+  ctx: McpAuthContext,
+  args: { role?: string; confirm: boolean }
+) {
+  assertOwner(ctx);
+  if (args.confirm !== true) throw new Error("Requiere confirm=true");
+  if (args.role && !CONFIGURABLE_ROLES.includes(args.role as AppRole)) {
+    throw new Error("Perfil no configurable");
+  }
+  const removed = await resetAccessChanges(args.role as AppRole | undefined);
+  return { ok: true, removed };
+}
