@@ -156,3 +156,25 @@ export async function sendMissingAttendanceEmail(
   }
   return failed === recipients.length ? { sent: false, reason: "send_failed" } : { sent: true };
 }
+
+/** Correo HTML genérico (un destinatario). */
+export async function sendHtmlEmail(to: string, subject: string, html: string): Promise<SendResult> {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const from = process.env.EMAIL_FROM?.trim() ?? "Asistencias <onboarding@resend.dev>";
+  if (!apiKey) return { sent: false, reason: "email_not_configured" };
+  try {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ from, to: [to], subject, html }),
+    });
+    if (!res.ok) {
+      console.error("[email] Resend error:", res.status, await res.text());
+      return { sent: false, reason: "send_failed" };
+    }
+    return { sent: true };
+  } catch (error) {
+    console.error("[email] send error:", error);
+    return { sent: false, reason: "send_failed" };
+  }
+}

@@ -90,3 +90,28 @@ export async function runAttendanceAlertCheck(
     appUrl,
   });
 }
+
+/**
+ * Resumen semanal/mensual a padres. `test` envía un ejemplo con datos reales de un jugador
+ * solo al correo de quien lo pide. Sin test, simula (cuenta destinatarios); el envío real a
+ * padres exige PARENT_SUMMARY_ENABLED=true y send=true. Solo Owner/Super Admin.
+ */
+export async function runParentSummaryTool(
+  ctx: McpAuthContext,
+  args: { kind: "weekly" | "monthly"; period?: string; test?: boolean; send?: boolean; playerId?: string }
+) {
+  if (ctx.role !== "OWNER" && ctx.role !== "SUPER_ADMIN") {
+    mcpForbidden("Solo Owner o Super Admin pueden gestionar los resúmenes a padres");
+  }
+  const { limaDateOnly } = await import("@/lib/limaDate");
+  const { monthToSummarize } = await import("@/lib/parentSummaryData");
+  const { runParentSummary, sendSummaryTest } = await import("@/lib/parentSummary");
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://regatas.tecvi.ai";
+  const today = limaDateOnly();
+  const period = args.period ?? (args.kind === "weekly" ? limaDateOnly(-1) : monthToSummarize(today));
+  if (args.test) {
+    if (!ctx.email) throw new Error("Tu usuario no tiene correo para recibir la prueba");
+    return sendSummaryTest(args.kind, period, ctx.email, appUrl, args.playerId);
+  }
+  return runParentSummary(args.kind, period, { send: args.send === true, appUrl });
+}

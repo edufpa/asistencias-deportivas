@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { cronUnauthorized } from "@/lib/cronAuth";
 import { checkMissingAttendance, limaDateOnly } from "@/lib/attendanceAlerts";
 
 /**
@@ -7,11 +8,8 @@ import { checkMissingAttendance, limaDateOnly } from "@/lib/attendanceAlerts";
  * ?date=YYYY-MM-DD revisa otra fecha; ?dryRun=1 no envía nada.
  */
 export async function GET(req: NextRequest) {
-  const secret = process.env.CRON_SECRET?.trim();
-  if (!secret) return NextResponse.json({ error: "CRON_SECRET no configurado" }, { status: 503 });
-  if (req.headers.get("authorization") !== `Bearer ${secret}`) {
-    return NextResponse.json({ error: "No autorizado" }, { status: 401 });
-  }
+  const denied = cronUnauthorized(req);
+  if (denied) return denied;
 
   const url = new URL(req.url);
   const date = url.searchParams.get("date") ?? limaDateOnly(-1);

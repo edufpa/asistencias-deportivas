@@ -1,4 +1,4 @@
-import { listAccessLevels, resetAccessLevels, runAttendanceAlertCheck, setAccessLevels } from "@/lib/mcp/tools-access";
+import { listAccessLevels, resetAccessLevels, runAttendanceAlertCheck, runParentSummaryTool, setAccessLevels } from "@/lib/mcp/tools-access";
 import {
   createAttendanceSeason,
   deleteAttendanceSeason,
@@ -142,7 +142,7 @@ function errorResult(err: unknown) {
 export function createAsistenciasMcpServer(ctx: McpAuthContext): McpServer {
   const server = new McpServer({
     name: "asistencias",
-    version: "1.12.0",
+    version: "1.13.0",
   });
 
   server.registerTool(
@@ -823,6 +823,18 @@ export function createAsistenciasMcpServer(ctx: McpAuthContext): McpServer {
       send: z.boolean().optional().describe("true para enviar el correo; omitido = solo simular"),
     },
     (args) => runAttendanceAlertCheck(ctx, args)
+  );
+  reg(
+    "parent_summary",
+    "Resumen de asistencia para padres/jugadores con correo. kind=weekly (se envía domingos 12:00 Lima, semana lunes–domingo) o monthly (día 1 a las 18:00 Lima, mes anterior). period: fecha de la semana (weekly) o mes YYYY-MM (monthly). test=true envía un ejemplo con datos reales de un jugador (playerId opcional) solo a tu correo. Sin test: simula y cuenta destinatarios; send=true envía de verdad, solo si PARENT_SUMMARY_ENABLED=true. Solo Owner/Super Admin.",
+    {
+      kind: z.enum(["weekly", "monthly"]),
+      period: z.string().optional(),
+      test: z.boolean().optional(),
+      send: z.boolean().optional(),
+      playerId: z.string().optional(),
+    },
+    (args) => runParentSummaryTool(ctx, args)
   );
   reg(
     "list_users",
