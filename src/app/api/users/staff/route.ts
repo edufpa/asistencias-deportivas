@@ -9,7 +9,7 @@ export async function GET() {
   if (!canAccessTorneos(ctx.role)) return forbidden();
 
   const users = await prisma.user.findMany({
-    where: { accountStatus: "APPROVED", role: { not: "PARENT" } },
+    where: { accountStatus: "APPROVED", role: { notIn: ["PARENT", "PREPARADOR_FISICO"] } },
     select: { id: true, name: true, email: true, role: true },
     orderBy: { name: "asc" },
   });

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useAppRole } from "@/hooks/useAppRole";
+import { isSuperAdminLike } from "@/lib/permissions";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -163,8 +164,8 @@ function buildCalendarWeeks(
 
 export default function CalendarioPage() {
   const role = useAppRole();
-  const canCreate = role === "SUPER_ADMIN" || role === "COMISION" || role === "DELEGADO" || role === "COACH";
-  const canDelete = role === "SUPER_ADMIN" || role === "COMISION" || role === "DELEGADO";
+  const canCreate = isSuperAdminLike(role) || role === "COMISION" || role === "DELEGADO" || role === "COACH";
+  const canDelete = isSuperAdminLike(role) || role === "COMISION" || role === "DELEGADO";
 
   const months = getMonthsRange();
   const currentActualMonth = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}`;

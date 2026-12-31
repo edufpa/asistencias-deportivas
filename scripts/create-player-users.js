@@ -6,7 +6,6 @@ require("dotenv").config({ path: ".env.local" });
 const { PrismaClient } = require("@prisma/client");
 const { PrismaPg } = require("@prisma/adapter-pg");
 const {
-  DEFAULT_PLAYER_ACCOUNT_PASSWORD,
   syncAllPlayerUserLinks,
 } = require("./player-user-link");
 
@@ -20,7 +19,7 @@ async function main() {
   console.log(`+ Usuarios creados: ${result.userCreated}`);
   console.log(`↻ Usuarios actualizados: ${result.userUpdated}`);
   console.log(`⚠️  Sin vincular: ${result.skipped}`);
-  console.log(`🔑 Contraseña cuenta jugador: ${DEFAULT_PLAYER_ACCOUNT_PASSWORD}`);
+  console.log("🔑 Contraseña inicial de cada cuenta de jugador: su propio DNI");
 }
 
 main()

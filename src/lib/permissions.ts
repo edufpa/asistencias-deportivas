@@ -1,33 +1,46 @@
-export type AppRole = "SUPER_ADMIN" | "COMISION" | "DELEGADO" | "COACH" | "PARENT";
+export type AppRole =
+  | "OWNER"
+  | "SUPER_ADMIN"
+  | "COMISION"
+  | "DELEGADO"
+  | "COACH"
+  | "PREPARADOR_FISICO"
+  | "PARENT";
 
 /** Comisión con permiso para modificar asistencias. */
 export const COMISION_ATTENDANCE_EDITOR_EMAIL = "site.eduardo@gmail.com";
-
-/** Entrenador de pesas: pantalla simplificada de asistencia. */
-export const PESAS_ATTENDANCE_EMAIL = "jmgarayar@gmail.com";
 
 export function normalizeEmail(email: string | null | undefined): string {
   return (email ?? "").trim().toLowerCase();
 }
 
-export function isPesasAttendanceCoach(email: string | null | undefined): boolean {
-  return normalizeEmail(email) === PESAS_ATTENDANCE_EMAIL;
-}
-
-/** Acceso directo a /asistencias/pesas (sin enlace en menú). */
+/** Pantalla /asistencias/pesas: todos los entrenadores, el entrenador de pesas y el editor de comisión. */
 export function canAccessPesasAttendancePage(role: AppRole, email?: string | null): boolean {
   if (!canAccessAsistenciasSheet(role)) return false;
-  if (isPesasAttendanceCoach(email)) return true;
+  if (role === "COACH" || role === "PREPARADOR_FISICO") return true;
   return canComisionEditAttendanceAndScores(email);
 }
 
+/** Perfil que solo puede ver la pantalla de pesas. */
+export function isPesasOnlyRole(role: string | null | undefined): boolean {
+  return role === "PREPARADOR_FISICO";
+}
+
 /** UX dedicada: solo menú pesas y redirección al login. */
-export function usesPesasAttendanceDedicatedUx(email: string | null | undefined): boolean {
-  return isPesasAttendanceCoach(email);
+export function usesPesasAttendanceDedicatedUx(
+  email: string | null | undefined,
+  role?: string | null
+): boolean {
+  return isPesasOnlyRole(role);
 }
 
 export function canComisionEditAttendanceAndScores(email: string | null | undefined): boolean {
   return normalizeEmail(email) === COMISION_ATTENDANCE_EDITOR_EMAIL;
+}
+
+/** Owner y Super Admin: mismo poder operativo sobre la plataforma. */
+export function isSuperAdminLike(role: AppRole): boolean {
+  return role === "OWNER" || role === "SUPER_ADMIN";
 }
 
 /** Mismos permisos operativos que comisión (sin super admin). */
@@ -38,43 +51,53 @@ export function hasComisionLikeRole(role: AppRole): boolean {
 /** ADMIN legacy → SUPER_ADMIN */
 export function normalizeRole(role: string | undefined | null): AppRole {
   if (!role) return "COACH";
+  if (role === "OWNER") return "OWNER";
   if (role === "ADMIN" || role === "SUPER_ADMIN") return "SUPER_ADMIN";
   if (role === "COMISION") return "COMISION";
   if (role === "DELEGADO") return "DELEGADO";
   if (role === "PARENT") return "PARENT";
+  if (role === "PREPARADOR_FISICO") return "PREPARADOR_FISICO";
   return "COACH";
 }
 
 export const ROLE_LABELS: Record<AppRole, string> = {
+  OWNER: "Owner",
   SUPER_ADMIN: "Super Admin",
   COMISION: "Comisión",
   DELEGADO: "Delegado",
   COACH: "Entrenador",
+  PREPARADOR_FISICO: "Preparador físico",
   PARENT: "Jugador",
 };
 
 export const ASSIGNABLE_ROLES: AppRole[] = [
+  "OWNER",
   "SUPER_ADMIN",
   "COMISION",
   "DELEGADO",
   "COACH",
+  "PREPARADOR_FISICO",
   "PARENT",
 ];
 
 export type NavLink = { href: string; label: string };
 
 export function canManageUsers(role: AppRole): boolean {
-  return role === "SUPER_ADMIN" || hasComisionLikeRole(role);
+  return isSuperAdminLike(role) || hasComisionLikeRole(role);
 }
 
+/**
+ * Quién puede asignar un perfil o editar a un usuario con ese perfil.
+ * Solo el Owner toca a Super Admin y a otros Owner; el Super Admin gestiona el resto.
+ */
 export function canAssignRole(actor: AppRole, target: AppRole): boolean {
-  if (actor === "SUPER_ADMIN") return true;
-  if (hasComisionLikeRole(actor)) return target !== "SUPER_ADMIN";
-  return false;
+  if (actor === "OWNER") return true;
+  if (target === "OWNER" || target === "SUPER_ADMIN") return false;
+  return actor === "SUPER_ADMIN" || hasComisionLikeRole(actor);
 }
 
 export function canEditPlayers(role: AppRole): boolean {
-  return role === "SUPER_ADMIN" || hasComisionLikeRole(role);
+  return isSuperAdminLike(role) || hasComisionLikeRole(role);
 }
 
 export function canCreatePlayers(role: AppRole): boolean {
@@ -87,7 +110,7 @@ export function canDeletePlayers(role: AppRole): boolean {
 
 export function canEditAttendance(role: AppRole, email?: string | null): boolean {
   if (role === "PARENT") return false;
-  if (isPesasAttendanceCoach(email)) return true;
+  if (isPesasOnlyRole(role)) return true;
   if (hasComisionLikeRole(role)) return canComisionEditAttendanceAndScores(email);
   return true;
 }
@@ -98,15 +121,15 @@ export function canViewPerformanceScores(role: AppRole): boolean {
 }
 
 export function canAccessTorneos(role: AppRole): boolean {
-  return role !== "PARENT";
+  return role !== "PARENT" && role !== "PREPARADOR_FISICO";
 }
 
 export function canAccessPartidos(role: AppRole): boolean {
-  return role !== "PARENT";
+  return role !== "PARENT" && role !== "PREPARADOR_FISICO";
 }
 
 export function canCreateCoachReport(role: AppRole): boolean {
-  return role === "COACH" || hasComisionLikeRole(role) || role === "SUPER_ADMIN";
+  return role === "COACH" || hasComisionLikeRole(role) || isSuperAdminLike(role);
 }
 
 export function canViewCoachReports(role: AppRole): boolean {
@@ -118,23 +141,23 @@ export function canAccessInformes(role: AppRole): boolean {
 }
 
 export function canAccessReportes(role: AppRole): boolean {
-  return role !== "PARENT";
+  return role !== "PARENT" && role !== "PREPARADOR_FISICO";
 }
 
 export function canAccessTestsCatalog(role: AppRole): boolean {
-  return role !== "PARENT";
+  return role !== "PARENT" && role !== "PREPARADOR_FISICO";
 }
 
 export function canAccessPlayersList(role: AppRole): boolean {
-  return role !== "PARENT";
+  return role !== "PARENT" && role !== "PREPARADOR_FISICO";
 }
 
 export function canAccessDashboard(role: AppRole): boolean {
-  return role !== "PARENT";
+  return role !== "PARENT" && role !== "PREPARADOR_FISICO";
 }
 
 export function canAccessAdminPanel(role: AppRole): boolean {
-  return role === "SUPER_ADMIN" || hasComisionLikeRole(role);
+  return isSuperAdminLike(role) || hasComisionLikeRole(role);
 }
 
 export function canViewAdminLogs(role: AppRole): boolean {
@@ -147,13 +170,13 @@ export function canAccessAsistenciasSheet(role: AppRole): boolean {
 
 export function defaultHomePath(role: AppRole, email?: string | null): string {
   if (role === "PARENT") return "/mi-perfil";
-  if (usesPesasAttendanceDedicatedUx(email)) return "/asistencias/pesas";
+  if (usesPesasAttendanceDedicatedUx(email, role)) return "/asistencias/pesas";
   return "/dashboard";
 }
 
 /** Contacto, familiares, permisos escolares y fotos de documento — no visible para entrenadores. */
 export function canViewPlayerContactData(role: AppRole): boolean {
-  return role === "SUPER_ADMIN" || hasComisionLikeRole(role) || role === "PARENT";
+  return isSuperAdminLike(role) || hasComisionLikeRole(role) || role === "PARENT";
 }
 
 /** @deprecated Usar canViewPlayerContactData */
@@ -161,19 +184,22 @@ export const canViewPlayerSensitiveData = canViewPlayerContactData;
 
 export function navLinksForRole(role: AppRole, email?: string | null): NavLink[] {
   const links: NavLink[] = [];
-  if (canAccessDashboard(role) && !usesPesasAttendanceDedicatedUx(email)) {
+  if (canAccessDashboard(role) && !usesPesasAttendanceDedicatedUx(email, role)) {
     links.push({ href: "/dashboard", label: "Dashboard" });
   }
-  if (canAccessPlayersList(role) && !usesPesasAttendanceDedicatedUx(email)) {
+  if (canAccessPlayersList(role) && !usesPesasAttendanceDedicatedUx(email, role)) {
     links.push({ href: "/players", label: "Jugadores" });
   }
   if (canAccessAsistenciasSheet(role)) {
     links.push({
-      href: usesPesasAttendanceDedicatedUx(email) ? "/asistencias/pesas" : "/asistencias",
-      label: usesPesasAttendanceDedicatedUx(email) ? "Asistencia Pesas" : "Asistencia",
+      href: usesPesasAttendanceDedicatedUx(email, role) ? "/asistencias/pesas" : "/asistencias",
+      label: usesPesasAttendanceDedicatedUx(email, role) ? "Asistencia Pesas" : "Asistencia",
     });
   }
-  if (canAccessReportes(role) && !usesPesasAttendanceDedicatedUx(email)) {
+  if (role === "COACH" && !usesPesasAttendanceDedicatedUx(email, role)) {
+    links.push({ href: "/asistencias/pesas", label: "Asistencia Pesas" });
+  }
+  if (canAccessReportes(role) && !usesPesasAttendanceDedicatedUx(email, role)) {
     links.push({ href: "/reportes", label: "Reporte Asistencias" });
   }
   if (role === "PARENT") {
@@ -181,16 +207,16 @@ export function navLinksForRole(role: AppRole, email?: string | null): NavLink[]
   } else if (canAccessTestsCatalog(role)) {
     links.push({ href: "/tests", label: "Tests" });
   }
-  if (canAccessTorneos(role) && !usesPesasAttendanceDedicatedUx(email)) {
+  if (canAccessTorneos(role) && !usesPesasAttendanceDedicatedUx(email, role)) {
     links.push({ href: "/convocatorias", label: "Torneos" });
   }
-  if (canAccessInformes(role) && !usesPesasAttendanceDedicatedUx(email)) {
+  if (canAccessInformes(role) && !usesPesasAttendanceDedicatedUx(email, role)) {
     links.push({ href: "/informes", label: "Informes" });
   }
-  if (canAccessPartidos(role) && !usesPesasAttendanceDedicatedUx(email)) {
+  if (canAccessPartidos(role) && !usesPesasAttendanceDedicatedUx(email, role)) {
     links.push({ href: "/reportes/partidos", label: "Partidos" });
   }
-  if (!usesPesasAttendanceDedicatedUx(email)) {
+  if (!usesPesasAttendanceDedicatedUx(email, role)) {
     links.push({ href: "/calendario", label: "Calendario" });
   }
   return links;

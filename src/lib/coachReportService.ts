@@ -1,4 +1,4 @@
-import { hasComisionLikeRole, type AppRole } from "@/lib/permissions";
+import { hasComisionLikeRole, isSuperAdminLike, type AppRole } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { buildCoachReportPdfFromHtml } from "@/lib/coachReportPdf";
 import { sendCoachReportEmail } from "@/lib/email";
@@ -14,7 +14,7 @@ export async function getCommissionEmails(): Promise<string[]> {
   const users = await prisma.user.findMany({
     where: {
       accountStatus: "APPROVED",
-      role: { in: ["COMISION", "DELEGADO", "SUPER_ADMIN"] },
+      role: { in: ["COMISION", "DELEGADO", "SUPER_ADMIN", "OWNER"] },
     },
     select: { email: true },
   });
@@ -287,7 +287,7 @@ export async function refreshCoachReportMatchSummary(informeId: string, convocat
 
 export async function listAllCoachReports(role: AppRole, userId: string) {
   const where =
-    role === "SUPER_ADMIN" || hasComisionLikeRole(role)
+    isSuperAdminLike(role) || hasComisionLikeRole(role)
       ? {}
       : {
           convocatoria: {

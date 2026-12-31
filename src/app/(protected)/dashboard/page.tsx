@@ -62,7 +62,7 @@ async function getPlayersByCategoryAndGender() {
 export default async function DashboardPage() {
   const ctx = await getServerRole();
   if (!ctx) redirect("/login");
-  if (usesPesasAttendanceDedicatedUx(ctx.email)) redirect("/asistencias/pesas");
+  if (usesPesasAttendanceDedicatedUx(ctx.email, ctx.role)) redirect("/asistencias/pesas");
   if (!canAccessDashboard(ctx.role)) redirect("/mi-perfil");
 
   const { session, role } = ctx;

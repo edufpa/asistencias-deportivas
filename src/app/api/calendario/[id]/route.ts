@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSessionRole } from "@/lib/auth-session";
 import { prisma } from "@/lib/prisma";
+import { isSuperAdminLike } from "@/lib/permissions";
 import { EventLocation } from "@prisma/client";
 
 function parseDate(dateStr: string): Date {
@@ -26,7 +27,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
   if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { role } = ctx;
-  if (role !== "COMISION" && role !== "DELEGADO" && role !== "COACH" && role !== "SUPER_ADMIN") {
+  if (role !== "COMISION" && role !== "DELEGADO" && role !== "COACH" && !isSuperAdminLike(role)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -60,7 +61,7 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
   if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { role } = ctx;
-  if (role !== "COMISION" && role !== "DELEGADO" && role !== "SUPER_ADMIN") {
+  if (role !== "COMISION" && role !== "DELEGADO" && !isSuperAdminLike(role)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

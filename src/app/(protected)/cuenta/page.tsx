@@ -5,8 +5,12 @@ import { ChangeEmailForm } from "@/components/account/ChangeEmailForm";
 import { ChangePasswordForm } from "@/components/account/ChangePasswordForm";
 import { McpUrlTokenCard } from "@/components/account/McpUrlTokenCard";
 import { PageHeader, PageShell } from "@/components/layout";
+import { useAppRole } from "@/hooks/useAppRole";
+import { isPesasOnlyRole } from "@/lib/permissions";
 
 export default function CuentaPage() {
+  const role = useAppRole();
+  const showMcp = !isPesasOnlyRole(role);
   return (
     <PageShell>
       <PageHeader
@@ -14,6 +18,7 @@ export default function CuentaPage() {
         description="Administrá tu correo, seguridad y conexión MCP"
       />
       <div className="space-y-6">
+        {showMcp && (
         <Card>
           <CardHeader>
             <CardTitle>MCP con token en la URL</CardTitle>
@@ -25,6 +30,7 @@ export default function CuentaPage() {
             <McpUrlTokenCard />
           </CardContent>
         </Card>
+        )}
 
         <Card>
           <CardHeader>

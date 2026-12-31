@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { hasComisionLikeRole, type AppRole } from "@/lib/permissions";
+import { hasComisionLikeRole, isSuperAdminLike, type AppRole } from "@/lib/permissions";
 
 type ConvocatoriaStaff = {
   coachUserId: string | null;
@@ -22,7 +22,7 @@ export function canManageCoachReportForConvocatoria(
   userId: string,
   conv: ConvocatoriaStaff
 ): boolean {
-  if (role === "SUPER_ADMIN" || hasComisionLikeRole(role)) return true;
+  if (isSuperAdminLike(role) || hasComisionLikeRole(role)) return true;
   if (role === "COACH") return isConvocatoriaStaff(userId, conv);
   return false;
 }
@@ -76,7 +76,7 @@ export async function listPendingConvocatoriasForReports(role: AppRole, userId: 
     .filter((c) => {
       const hasSent = c.coachReports.some((r) => r.status === "SENT");
       if (hasSent) return false;
-      if (role === "SUPER_ADMIN" || hasComisionLikeRole(role)) return true;
+      if (isSuperAdminLike(role) || hasComisionLikeRole(role)) return true;
       if (role === "COACH") return isConvocatoriaStaff(userId, c);
       return false;
     })

@@ -9,7 +9,7 @@ import {
   normalizeRole,
 } from "@/lib/permissions";
 
-const VALID_ROLES = new Set<string>(["SUPER_ADMIN", "COMISION", "DELEGADO", "COACH", "PARENT"]);
+const VALID_ROLES = new Set<string>(["OWNER", "SUPER_ADMIN", "COMISION", "DELEGADO", "COACH", "PREPARADOR_FISICO", "PARENT"]);
 
 export async function PUT(
   req: NextRequest,

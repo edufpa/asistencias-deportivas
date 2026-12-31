@@ -1,5 +1,5 @@
 import type { McpAuthContext } from "@/lib/mcp/oauth";
-import type { AppRole } from "@/lib/permissions";
+import { isSuperAdminLike, type AppRole } from "@/lib/permissions";
 import {
   canAccessPlayersList,
   canCreatePlayers,
@@ -21,14 +21,14 @@ export function assertRole(ctx: McpAuthContext, allowed: AppRole[]): void {
 
 export function canManageCalendar(ctx: McpAuthContext): boolean {
   return (
-    ctx.role === "SUPER_ADMIN" ||
+    isSuperAdminLike(ctx.role) ||
     hasComisionLikeRole(ctx.role) ||
     ctx.role === "COACH"
   );
 }
 
 export function canDeleteCalendar(ctx: McpAuthContext): boolean {
-  return ctx.role === "SUPER_ADMIN" || hasComisionLikeRole(ctx.role);
+  return isSuperAdminLike(ctx.role) || hasComisionLikeRole(ctx.role);
 }
 
 export function assertCanManageCalendar(ctx: McpAuthContext): void {

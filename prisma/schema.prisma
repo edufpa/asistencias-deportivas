@@ -63,7 +63,9 @@ enum UserRole {
   COMISION
   DELEGADO
   COACH
+  PREPARADOR_FISICO
   PARENT
+  OWNER
 }
 
 model UserPlayer {

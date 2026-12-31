@@ -24,6 +24,10 @@ function req(path, method = 'GET', headers = {}, body = null) {
 }
 
 async function main() {
+  if (!process.env.TEST_EMAIL || !process.env.TEST_PASSWORD) {
+    console.error('Define TEST_EMAIL y TEST_PASSWORD en el entorno');
+    process.exit(1);
+  }
   // Step 1: Get CSRF token
   console.log('1. Getting CSRF token...');
   const csrfRes = await req('/api/auth/csrf');
@@ -33,7 +37,13 @@ async function main() {
 
   // Step 2: Login
   console.log('2. Logging in...');
-  const loginBody = `csrfToken=${csrfToken}&email=site.eduardo%40gmail.com&password=TestPass1234%21&callbackUrl=%2Fdashboard&json=true`;
+  const loginBody = new URLSearchParams({
+    csrfToken,
+    email: process.env.TEST_EMAIL ?? '',
+    password: process.env.TEST_PASSWORD ?? '',
+    callbackUrl: '/dashboard',
+    json: 'true',
+  }).toString();
   const loginRes = await req('/api/auth/callback/credentials', 'POST', {
     'Content-Type': 'application/x-www-form-urlencoded',
     'Cookie': csrfCookies

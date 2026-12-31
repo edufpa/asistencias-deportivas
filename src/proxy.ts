@@ -2,6 +2,18 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { isTemporaryClubEmail } from "@/lib/clubEmail";
 import { isSafeCallbackUrl } from "@/lib/mcp/config";
+import { isPesasOnlyRole } from "@/lib/permissions";
+
+const PESAS_HOME = "/asistencias/pesas";
+
+/** Páginas y APIs que puede usar el perfil que solo ve pesas. */
+function isAllowedForPesasOnly(pathname: string): boolean {
+  if (pathname === PESAS_HOME || pathname === "/cuenta" || pathname === "/completar-cuenta") return true;
+  if (pathname.startsWith("/api/asistencias/")) return true;
+  if (pathname === "/api/attendance-season/active") return true;
+  if (pathname.startsWith("/api/me/") && !pathname.startsWith("/api/me/mcp-tokens")) return true;
+  return false;
+}
 
 export async function proxy(req: NextRequest) {
   const session = await auth();
@@ -44,6 +56,14 @@ export async function proxy(req: NextRequest) {
     return NextResponse.redirect(new URL("/completar-cuenta", req.nextUrl));
   }
 
+  const sessionRole = (session?.user as { role?: string } | undefined)?.role;
+  if (isLoggedIn && isPesasOnlyRole(sessionRole) && !isLoginPage && !isAllowedForPesasOnly(pathname)) {
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json({ error: "Sin permiso para este recurso" }, { status: 403 });
+    }
+    return NextResponse.redirect(new URL(PESAS_HOME, req.nextUrl));
+  }
+
   if (!isLoggedIn && isCompleteAccountPage) {
     return NextResponse.redirect(new URL("/login", req.nextUrl));
   }
@@ -62,13 +82,15 @@ export async function proxy(req: NextRequest) {
       ? "/completar-cuenta"
       : role === "PARENT"
         ? "/mi-perfil"
-        : "/dashboard";
+        : isPesasOnlyRole(role)
+          ? PESAS_HOME
+          : "/dashboard";
     return NextResponse.redirect(new URL(dest, req.nextUrl));
   }
 
   if (isLoggedIn && isCompleteAccountPage && !needsAccountSetup) {
     const role = (session.user as { role?: string }).role;
-    const dest = role === "PARENT" ? "/mi-perfil" : "/dashboard";
+    const dest = role === "PARENT" ? "/mi-perfil" : isPesasOnlyRole(role) ? PESAS_HOME : "/dashboard";
     return NextResponse.redirect(new URL(dest, req.nextUrl));
   }
 

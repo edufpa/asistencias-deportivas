@@ -9,7 +9,7 @@ export async function resolveStaffUserId(
 
   const id = String(userId);
   const user = await prisma.user.findFirst({
-    where: { id, accountStatus: "APPROVED", role: { not: "PARENT" } },
+    where: { id, accountStatus: "APPROVED", role: { notIn: ["PARENT", "PREPARADOR_FISICO"] } },
     select: { id: true },
   });
 

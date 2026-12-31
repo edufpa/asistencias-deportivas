@@ -1,6 +1,9 @@
 const bcrypt = require("bcryptjs");
 
-const DEFAULT_PLAYER_ACCOUNT_PASSWORD = "12345";
+/** Contraseña temporal de una cuenta de jugador: su propio DNI. */
+function defaultPlayerAccountPassword(documentId) {
+  return String(documentId).trim().replace(/\s/g, "");
+}
 
 function playerAccountEmail(documentId) {
   const dni = String(documentId).trim().replace(/\s/g, "");
@@ -29,7 +32,7 @@ async function linkPlayerToUserAccount(prisma, player, options = {}) {
       return { linked: false, userCreated: false, userUpdated: false };
     }
     const passwordHash = await bcrypt.hash(
-      options.password ?? DEFAULT_PLAYER_ACCOUNT_PASSWORD,
+      options.password ?? defaultPlayerAccountPassword(player.documentId),
       10
     );
     user = await prisma.user.create({
@@ -44,7 +47,7 @@ async function linkPlayerToUserAccount(prisma, player, options = {}) {
     userCreated = true;
   } else {
     const passwordHash = await bcrypt.hash(
-      options.password ?? DEFAULT_PLAYER_ACCOUNT_PASSWORD,
+      options.password ?? defaultPlayerAccountPassword(player.documentId),
       10
     );
     await prisma.user.update({
@@ -97,7 +100,7 @@ async function syncAllPlayerUserLinks(prisma, options = {}) {
 }
 
 module.exports = {
-  DEFAULT_PLAYER_ACCOUNT_PASSWORD,
+  defaultPlayerAccountPassword,
   playerAccountEmail,
   playerDisplayName,
   linkPlayerToUserAccount,

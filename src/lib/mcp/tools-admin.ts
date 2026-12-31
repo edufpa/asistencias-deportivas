@@ -160,14 +160,26 @@ export async function updateUser(
     select: { role: true },
   });
   if (!existing) throw new Error("Usuario no encontrado");
-  if (!canAssignRole(ctx.role, normalizeRole(existing.role))) {
-    mcpForbidden("No tenés permiso para editar este usuario");
-  }
-  if (args.role && !canAssignRole(ctx.role, args.role)) {
-    mcpForbidden("No tenés permiso para asignar ese perfil");
-  }
-  if (args.userId === ctx.userId && (args.role || args.accountStatus)) {
-    mcpForbidden("No podés cambiar tu propio perfil ni estado de cuenta");
+
+  // Reclamar la titularidad: un Super Admin puede ascenderse a Owner solo si aún no hay ninguno.
+  const claimingOwnership =
+    args.userId === ctx.userId &&
+    args.role === "OWNER" &&
+    !args.accountStatus &&
+    ctx.role === "SUPER_ADMIN";
+  if (claimingOwnership) {
+    const owners = await prisma.user.count({ where: { role: "OWNER" } });
+    if (owners > 0) mcpForbidden("Ya existe un Owner; solo él puede asignar ese perfil");
+  } else {
+    if (!canAssignRole(ctx.role, normalizeRole(existing.role))) {
+      mcpForbidden("No tenés permiso para editar este usuario");
+    }
+    if (args.role && !canAssignRole(ctx.role, args.role)) {
+      mcpForbidden("No tenés permiso para asignar ese perfil");
+    }
+    if (args.userId === ctx.userId && (args.role || args.accountStatus)) {
+      mcpForbidden("No podés cambiar tu propio perfil ni estado de cuenta");
+    }
   }
 
   const data: Record<string, unknown> = {};
@@ -515,6 +527,50 @@ export async function revokeAccess(
   });
 
   return { ok: true, userId, revoked, accountBlocked: blocked };
+}
+
+/**
+ * Pone como contraseña el DNI en las cuentas de jugador que siguen con correo
+ * temporal. Con dryRun solo cuenta cuántas cambiaría.
+ */
+export async function resetTemporaryPasswords(
+  ctx: McpAuthContext,
+  args: { confirm: boolean; dryRun?: boolean }
+) {
+  assertCanManageUsers(ctx);
+  const dryRun = args.dryRun !== false;
+  if (!dryRun && args.confirm !== true) {
+    throw new Error("Debes enviar confirm=true (y dryRun=false) para aplicar el cambio");
+  }
+
+  const users = await prisma.user.findMany({
+    where: { role: "PARENT", email: { endsWith: "@waterpolo.com", mode: "insensitive" } },
+    select: { id: true, email: true },
+  });
+  const targets = users
+    .map((u) => ({ id: u.id, dni: u.email.split("@")[0].trim() }))
+    .filter((u) => /^\d{6,}$/.test(u.dni));
+
+  if (dryRun) {
+    return { dryRun: true, wouldReset: targets.length, skipped: users.length - targets.length };
+  }
+
+  for (const t of targets) {
+    await prisma.user.update({
+      where: { id: t.id },
+      data: { passwordHash: await bcrypt.hash(t.dni, 10) },
+    });
+  }
+  await prisma.passwordResetToken.deleteMany({ where: { userId: { in: targets.map((t) => t.id) } } });
+
+  await log({
+    userId: ctx.userId,
+    action: "TEMP_PASSWORDS_RESET",
+    entity: "user",
+    detail: `Contraseña temporal = DNI aplicada a ${targets.length} cuentas vía MCP`,
+  });
+
+  return { dryRun: false, reset: targets.length, skipped: users.length - targets.length };
 }
 
 /** Registro de actividad del sistema (quién hizo qué). */
