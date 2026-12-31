@@ -51,6 +51,8 @@ import {
 import {
   createUser,
   deleteUser,
+  listAccess,
+  revokeAccess,
   setUserPassword,
   getUser,
   listActivityLogs,
@@ -133,7 +135,7 @@ function errorResult(err: unknown) {
 export function createAsistenciasMcpServer(ctx: McpAuthContext): McpServer {
   const server = new McpServer({
     name: "asistencias",
-    version: "1.6.0",
+    version: "1.7.0",
   });
 
   server.registerTool(
@@ -292,8 +294,13 @@ export function createAsistenciasMcpServer(ctx: McpAuthContext): McpServer {
   server.registerTool(
     "delete_player",
     {
-      description: "Elimina un jugador. Solo comisión/delegado/super admin.",
-      inputSchema: { playerId: z.string().min(1) },
+      description:
+        "Elimina un jugador (requiere confirm=true). Si tiene asistencias, estadísticas, tests o convocatorias, falla salvo que envíes includeHistory=true, que borra también ese historial. Solo comisión/delegado/super admin.",
+      inputSchema: {
+        playerId: z.string().min(1),
+        confirm: z.boolean().describe("Debe ser true"),
+        includeHistory: z.boolean().optional().describe("Borra también su historial"),
+      },
     },
     async (args) => {
       try {
@@ -823,9 +830,29 @@ export function createAsistenciasMcpServer(ctx: McpAuthContext): McpServer {
   );
   reg(
     "delete_user",
-    "Elimina un usuario de forma irreversible. Requiere confirm=true. Si tiene registros asociados, falla: usa update_user con accountStatus REJECTED.",
-    { userId: z.string().min(1), confirm: z.boolean().describe("Debe ser true") },
+    "Elimina un usuario de forma irreversible (requiere confirm=true). Si tiene registros propios (convocatorias, sesiones, partidos, logs...), indica transferToUserId para pasárselos a otro usuario antes de borrarlo.",
+    {
+      userId: z.string().min(1),
+      confirm: z.boolean().describe("Debe ser true"),
+      transferToUserId: z.string().optional().describe("Usuario que hereda sus registros"),
+    },
     (args) => deleteUser(ctx, args)
+  );
+  reg(
+    "list_access",
+    "Lista accesos activos al MCP: tokens de URL y sesiones OAuth, por usuario o de todos.",
+    { userId: z.string().optional() },
+    (args) => listAccess(ctx, args)
+  );
+  reg(
+    "revoke_access",
+    "Quita accesos: un token concreto (tokenId) o todos los de un usuario (userId). Con blockAccount=true bloquea además su cuenta y su sesión web.",
+    {
+      tokenId: z.string().optional(),
+      userId: z.string().optional(),
+      blockAccount: z.boolean().optional(),
+    },
+    (args) => revokeAccess(ctx, args)
   );
   reg(
     "list_activity_logs",

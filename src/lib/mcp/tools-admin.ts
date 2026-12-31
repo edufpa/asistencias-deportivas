@@ -296,10 +296,42 @@ export async function setUserPassword(
   return { ok: true, userId: args.userId, email: target.email };
 }
 
-/** Elimina un usuario (irreversible). Requiere confirm=true. */
+/** Cuántos registros "propios" de un usuario impiden borrarlo. */
+async function countOwnedRecords(userId: string) {
+  const [convocatorias, sesiones, tests, evaluaciones, partidos, eventosEnVivo, eventos, informes, logs] =
+    await Promise.all([
+      prisma.convocatoria.count({ where: { createdBy: userId } }),
+      prisma.attendanceSession.count({ where: { createdById: userId } }),
+      prisma.test.count({ where: { createdById: userId } }),
+      prisma.testEvaluation.count({ where: { recordedById: userId } }),
+      prisma.match.count({ where: { createdById: userId } }),
+      prisma.matchLiveEvent.count({ where: { createdById: userId } }),
+      prisma.calendarEvent.count({ where: { createdById: userId } }),
+      prisma.coachReport.count({ where: { createdById: userId } }),
+      prisma.activityLog.count({ where: { userId } }),
+    ]);
+  const counts = {
+    convocatorias,
+    sesionesAsistencia: sesiones,
+    tests,
+    evaluaciones,
+    partidos,
+    eventosEnVivo,
+    eventosCalendario: eventos,
+    informes,
+    registrosActividad: logs,
+  };
+  const total = Object.values(counts).reduce((a, b) => a + b, 0);
+  return { counts, total };
+}
+
+/**
+ * Elimina un usuario (irreversible). Si tiene registros propios, hay que indicar
+ * `transferToUserId`: esos registros pasan a ese usuario y luego se borra.
+ */
 export async function deleteUser(
   ctx: McpAuthContext,
-  args: { userId: string; confirm: boolean }
+  args: { userId: string; confirm: boolean; transferToUserId?: string }
 ) {
   assertCanManageUsers(ctx);
   if (args.confirm !== true) throw new Error("Debes enviar confirm=true para eliminar el usuario");
@@ -314,12 +346,46 @@ export async function deleteUser(
     mcpForbidden("No tenés permiso para eliminar este usuario");
   }
 
+  const owned = await countOwnedRecords(args.userId);
+  let transferred: Record<string, number> | null = null;
+
+  if (owned.total > 0) {
+    if (!args.transferToUserId) {
+      throw new Error(
+        `El usuario tiene ${owned.total} registros propios (${JSON.stringify(owned.counts)}). ` +
+          `Vuelve a llamar con transferToUserId (por ejemplo tu propio userId) para pasárselos a otro usuario antes de borrarlo, ` +
+          `o usa revoke_access con blockAccount=true para solo quitarle el acceso.`
+      );
+    }
+    if (args.transferToUserId === args.userId) {
+      throw new Error("transferToUserId debe ser otro usuario");
+    }
+    const heir = await prisma.user.findFirst({
+      where: { id: args.transferToUserId, accountStatus: "APPROVED" },
+      select: { id: true },
+    });
+    if (!heir) throw new Error("El usuario destino no existe o no está aprobado");
+
+    const to = heir.id;
+    const from = args.userId;
+    await prisma.$transaction([
+      prisma.convocatoria.updateMany({ where: { createdBy: from }, data: { createdBy: to } }),
+      prisma.attendanceSession.updateMany({ where: { createdById: from }, data: { createdById: to } }),
+      prisma.test.updateMany({ where: { createdById: from }, data: { createdById: to } }),
+      prisma.testEvaluation.updateMany({ where: { recordedById: from }, data: { recordedById: to } }),
+      prisma.match.updateMany({ where: { createdById: from }, data: { createdById: to } }),
+      prisma.matchLiveEvent.updateMany({ where: { createdById: from }, data: { createdById: to } }),
+      prisma.calendarEvent.updateMany({ where: { createdById: from }, data: { createdById: to } }),
+      prisma.coachReport.updateMany({ where: { createdById: from }, data: { createdById: to } }),
+      prisma.activityLog.updateMany({ where: { userId: from }, data: { userId: to } }),
+    ]);
+    transferred = owned.counts;
+  }
+
   try {
     await prisma.user.delete({ where: { id: args.userId } });
   } catch {
-    throw new Error(
-      "No se pudo eliminar: el usuario tiene convocatorias, asistencias, tests u otros registros asociados. Cámbiale el estado de cuenta a REJECTED con update_user."
-    );
+    throw new Error("No se pudo eliminar el usuario: aún tiene registros asociados");
   }
 
   await log({
@@ -327,10 +393,128 @@ export async function deleteUser(
     action: "USER_DELETED",
     entity: "user",
     entityId: args.userId,
-    detail: `Usuario "${target.name}" (${target.email}) eliminado vía MCP`,
+    detail: `Usuario "${target.name}" (${target.email}) eliminado vía MCP${
+      transferred ? ` (registros transferidos a ${args.transferToUserId})` : ""
+    }`,
   });
 
-  return { ok: true, deleted: { id: args.userId, name: target.name, email: target.email } };
+  return {
+    ok: true,
+    deleted: { id: args.userId, name: target.name, email: target.email },
+    transferred,
+  };
+}
+
+/** Lista los accesos activos: tokens de URL y sesiones OAuth del MCP. */
+export async function listAccess(ctx: McpAuthContext, args: { userId?: string }) {
+  assertCanManageUsers(ctx);
+  const where = args.userId ? { userId: args.userId } : {};
+  const [urlTokens, oauthTokens] = await Promise.all([
+    prisma.mcpUrlToken.findMany({
+      where: { ...where, revokedAt: null },
+      orderBy: { createdAt: "desc" },
+      include: { user: { select: { name: true, email: true } } },
+    }),
+    prisma.mcpAccessToken.findMany({
+      where: { ...where, expiresAt: { gt: new Date() } },
+      orderBy: { createdAt: "desc" },
+      include: { user: { select: { name: true, email: true } } },
+    }),
+  ]);
+  return {
+    urlTokens: urlTokens.map((t) => ({
+      id: t.id,
+      user: t.user.name,
+      email: t.user.email,
+      label: t.label,
+      tokenPrefix: t.tokenPrefix,
+      createdAt: t.createdAt.toISOString(),
+      lastUsedAt: t.lastUsedAt?.toISOString() ?? null,
+    })),
+    oauthSessions: oauthTokens.map((t) => ({
+      id: t.id,
+      user: t.user.name,
+      email: t.user.email,
+      clientId: t.clientId,
+      createdAt: t.createdAt.toISOString(),
+      expiresAt: t.expiresAt.toISOString(),
+    })),
+  };
+}
+
+/**
+ * Quita accesos: un token concreto (tokenId) o todos los de un usuario (userId).
+ * Con blockAccount=true además bloquea la cuenta (REJECTED), lo que también
+ * invalida su sesión web en la próxima petición.
+ */
+export async function revokeAccess(
+  ctx: McpAuthContext,
+  args: { tokenId?: string; userId?: string; blockAccount?: boolean }
+) {
+  assertCanManageUsers(ctx);
+  if (!args.tokenId && !args.userId) throw new Error("Indica tokenId o userId");
+
+  let userId = args.userId;
+  let revoked = { urlTokens: 0, oauthSessions: 0 };
+
+  if (args.tokenId) {
+    const url = await prisma.mcpUrlToken.findUnique({
+      where: { id: args.tokenId },
+      select: { id: true, userId: true, revokedAt: true },
+    });
+    const oauth = url
+      ? null
+      : await prisma.mcpAccessToken.findUnique({
+          where: { id: args.tokenId },
+          select: { id: true, userId: true },
+        });
+    const owner = url?.userId ?? oauth?.userId;
+    if (!owner) throw new Error("Token no encontrado");
+    const ownerUser = await prisma.user.findUnique({ where: { id: owner }, select: { role: true } });
+    if (owner !== ctx.userId && ownerUser && !canAssignRole(ctx.role, normalizeRole(ownerUser.role))) {
+      mcpForbidden("No tenés permiso para revocar accesos de este usuario");
+    }
+    if (url) {
+      await prisma.mcpUrlToken.update({ where: { id: url.id }, data: { revokedAt: new Date() } });
+      revoked.urlTokens = 1;
+    } else if (oauth) {
+      await prisma.mcpAccessToken.delete({ where: { id: oauth.id } });
+      revoked.oauthSessions = 1;
+    }
+    userId = owner;
+  } else if (userId) {
+    const target = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+    if (!target) throw new Error("Usuario no encontrado");
+    if (userId !== ctx.userId && !canAssignRole(ctx.role, normalizeRole(target.role))) {
+      mcpForbidden("No tenés permiso para revocar accesos de este usuario");
+    }
+    const [u, o] = await Promise.all([
+      prisma.mcpUrlToken.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } }),
+      prisma.mcpAccessToken.deleteMany({ where: { userId } }),
+      prisma.mcpAuthorizationCode.deleteMany({ where: { userId } }),
+    ]);
+    revoked = { urlTokens: u.count, oauthSessions: o.count };
+  }
+
+  let blocked = false;
+  if (args.blockAccount) {
+    if (!userId) throw new Error("blockAccount requiere userId");
+    if (userId === ctx.userId) mcpForbidden("No podés bloquear tu propia cuenta");
+    await prisma.user.update({ where: { id: userId }, data: { accountStatus: "REJECTED" } });
+    blocked = true;
+  }
+
+  await log({
+    userId: ctx.userId,
+    action: "ACCESS_REVOKED",
+    entity: "user",
+    entityId: userId,
+    detail: `Accesos revocados vía MCP (url: ${revoked.urlTokens}, oauth: ${revoked.oauthSessions}${
+      blocked ? ", cuenta bloqueada" : ""
+    })`,
+  });
+
+  return { ok: true, userId, revoked, accountBlocked: blocked };
 }
 
 /** Registro de actividad del sistema (quién hizo qué). */
