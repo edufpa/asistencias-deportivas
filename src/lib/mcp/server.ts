@@ -35,6 +35,7 @@ import {
 } from "@/lib/mcp/tools-players-crud";
 import {
   createUser,
+  deleteUser,
   setUserPassword,
   getUser,
   listActivityLogs,
@@ -117,7 +118,7 @@ function errorResult(err: unknown) {
 export function createAsistenciasMcpServer(ctx: McpAuthContext): McpServer {
   const server = new McpServer({
     name: "asistencias",
-    version: "1.4.0",
+    version: "1.5.0",
   });
 
   server.registerTool(
@@ -642,6 +643,12 @@ export function createAsistenciasMcpServer(ctx: McpAuthContext): McpServer {
     "Cambia la contraseña de un usuario (mínimo 6 caracteres) e invalida enlaces de recuperación pendientes.",
     { userId: z.string().min(1), newPassword: z.string().min(6) },
     (args) => setUserPassword(ctx, args)
+  );
+  reg(
+    "delete_user",
+    "Elimina un usuario de forma irreversible. Requiere confirm=true. Si tiene registros asociados, falla: usa update_user con accountStatus REJECTED.",
+    { userId: z.string().min(1), confirm: z.boolean().describe("Debe ser true") },
+    (args) => deleteUser(ctx, args)
   );
   reg(
     "list_activity_logs",

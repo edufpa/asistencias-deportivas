@@ -296,6 +296,43 @@ export async function setUserPassword(
   return { ok: true, userId: args.userId, email: target.email };
 }
 
+/** Elimina un usuario (irreversible). Requiere confirm=true. */
+export async function deleteUser(
+  ctx: McpAuthContext,
+  args: { userId: string; confirm: boolean }
+) {
+  assertCanManageUsers(ctx);
+  if (args.confirm !== true) throw new Error("Debes enviar confirm=true para eliminar el usuario");
+  if (args.userId === ctx.userId) mcpForbidden("No podés eliminarte a vos mismo");
+
+  const target = await prisma.user.findUnique({
+    where: { id: args.userId },
+    select: { name: true, email: true, role: true },
+  });
+  if (!target) throw new Error("Usuario no encontrado");
+  if (!canAssignRole(ctx.role, normalizeRole(target.role))) {
+    mcpForbidden("No tenés permiso para eliminar este usuario");
+  }
+
+  try {
+    await prisma.user.delete({ where: { id: args.userId } });
+  } catch {
+    throw new Error(
+      "No se pudo eliminar: el usuario tiene convocatorias, asistencias, tests u otros registros asociados. Cámbiale el estado de cuenta a REJECTED con update_user."
+    );
+  }
+
+  await log({
+    userId: ctx.userId,
+    action: "USER_DELETED",
+    entity: "user",
+    entityId: args.userId,
+    detail: `Usuario "${target.name}" (${target.email}) eliminado vía MCP`,
+  });
+
+  return { ok: true, deleted: { id: args.userId, name: target.name, email: target.email } };
+}
+
 /** Registro de actividad del sistema (quién hizo qué). */
 export async function listActivityLogs(
   ctx: McpAuthContext,
