@@ -105,7 +105,9 @@ function AsistenciasPageContent() {
   useEffect(() => {
     let alive = true;
     async function loadSeasonOptions() {
-      const res = await fetch(`/api/attendance-season/active?date=${sessionDate}`);
+      const res = await fetch(
+        `/api/attendance-season/active?date=${sessionDate}&category=${selectedCategory}`
+      );
       if (!alive || !res.ok) return;
       const data = await res.json();
       if (Array.isArray(data.options)) {
@@ -116,7 +118,7 @@ function AsistenciasPageContent() {
     return () => {
       alive = false;
     };
-  }, [sessionDate]);
+  }, [sessionDate, selectedCategory]);
 
   useEffect(() => {
     if (sessionOptions.length === 0) return;
@@ -434,7 +436,14 @@ function AsistenciasPageContent() {
           </CardTitle>
         </CardHeader>
         <CardContent className="px-4 pb-4 pt-0">
-          {loadingPlayers ? (
+          {sessionOptions.length === 0 ? (
+            <Alert>
+              <AlertDescription>
+                {CATEGORY_LABELS[selectedCategory]} no tiene entrenamiento asignado en esta fecha según la
+                temporada. Elige otra fecha o ajusta los turnos en el configurador de temporada.
+              </AlertDescription>
+            </Alert>
+          ) : loadingPlayers ? (
             <div className="py-10 text-center">
               <LoadingState message="Cargando jugadores..." />
             </div>

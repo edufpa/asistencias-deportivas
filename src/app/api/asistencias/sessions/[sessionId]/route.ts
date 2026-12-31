@@ -47,7 +47,7 @@ export async function PATCH(
   const nextType = sessionType ?? session.sessionType;
   const nextDateOnly = nextDate.toISOString().split("T")[0];
 
-  const enabled = await isSessionTypeEnabledForDate(nextDateOnly, nextType);
+  const enabled = await isSessionTypeEnabledForDate(nextDateOnly, nextType, session.category);
   if (!enabled) {
     return NextResponse.json(
       { error: "Ese entrenamiento no está habilitado en la temporada para esta fecha" },

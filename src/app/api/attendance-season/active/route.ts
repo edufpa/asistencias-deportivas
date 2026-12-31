@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { getAttendanceSeasonOptionsForDate } from "@/lib/attendanceSeason";
 import { parseDateOnlyUtc } from "@/lib/attendanceSeasonShared";
+import { CATEGORIES } from "@/lib/player";
+import type { Category } from "@prisma/client";
 
 export async function GET(req: NextRequest) {
   const session = await auth();
@@ -13,6 +15,9 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Fecha inválida" }, { status: 400 });
   }
 
-  const result = await getAttendanceSeasonOptionsForDate(date);
+  const categoryParam = searchParams.get("category");
+  const category = CATEGORIES.includes(categoryParam as Category) ? (categoryParam as Category) : null;
+
+  const result = await getAttendanceSeasonOptionsForDate(date, category);
   return NextResponse.json(result);
 }

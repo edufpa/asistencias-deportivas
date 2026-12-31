@@ -43,6 +43,7 @@ export async function PUT(req: NextRequest, { params }: Params) {
           create: data.sessions.map((session) => ({
             sessionType: session.sessionType,
             weekdays: session.weekdays,
+            categories: session.categories,
             sortOrder: session.sortOrder,
           })),
         },
