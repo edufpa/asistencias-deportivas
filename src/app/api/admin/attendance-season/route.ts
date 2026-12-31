@@ -47,6 +47,7 @@ export async function POST(req: NextRequest) {
         create: data.sessions.map((session) => ({
           sessionType: session.sessionType,
           weekdays: session.weekdays,
+          categories: session.categories,
           sortOrder: session.sortOrder,
         })),
       },

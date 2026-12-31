@@ -1,12 +1,13 @@
 import "server-only";
 
-import type { SessionType } from "@prisma/client";
+import type { Category, SessionType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import {
   buildSeasonSessionOptions,
   fallbackSeasonSessionOptions,
   normalizeDateOnly,
   parseDateOnlyUtc,
+  sessionAppliesToCategory,
   sessionRunsOnWeekday,
   SESSION_SORT_ORDER,
   weekdayFromDateOnly,
@@ -23,9 +24,12 @@ type PeriodRow = {
   sessions: {
     sessionType: SessionType;
     weekdays: number[];
+    categories: Category[];
     sortOrder: number;
   }[];
 };
+
+const VALID_CATEGORIES: Category[] = ["SUB10", "SUB12", "SUB14", "SUB16", "SUB18", "OPEN", "MASTER"];
 
 export type AttendanceSeasonPayload = {
   name: string;
@@ -45,6 +49,7 @@ function toDto(period: PeriodRow): AttendanceSeasonPeriodDto {
       .map((s) => ({
         sessionType: s.sessionType,
         weekdays: s.weekdays,
+        categories: s.categories,
         sortOrder: s.sortOrder,
       })),
   };
@@ -93,8 +98,13 @@ export async function getActiveAttendanceSeasonPeriod(
   };
 }
 
+/**
+ * Turnos disponibles para una fecha. Con `category`, solo los asignados a esa categoría
+ * (puede quedar vacío si la categoría no entrena ese día).
+ */
 export async function getAttendanceSeasonOptionsForDate(
-  dateOnly: string
+  dateOnly: string,
+  category?: Category | null
 ): Promise<{
   period: AttendanceSeasonPeriodDto | null;
   options: SeasonSessionOption[];
@@ -103,16 +113,24 @@ export async function getAttendanceSeasonOptionsForDate(
   if (!period || period.sessions.length === 0) {
     return { period, options: fallbackSeasonSessionOptions(true) };
   }
-  return { period, options: buildSeasonSessionOptions(period.sessions) };
+  const sessions = category
+    ? period.sessions.filter((session) => sessionAppliesToCategory(session, category))
+    : period.sessions;
+  return { period, options: buildSeasonSessionOptions(sessions) };
 }
 
 export async function isSessionTypeEnabledForDate(
   dateOnly: string,
-  sessionType: SessionType
+  sessionType: SessionType,
+  category?: Category | null
 ): Promise<boolean> {
   const period = await getActiveAttendanceSeasonPeriod(dateOnly);
   if (!period) return true;
-  return period.sessions.some((session) => session.sessionType === sessionType);
+  return period.sessions.some(
+    (session) =>
+      session.sessionType === sessionType &&
+      (!category || sessionType === "PESAS" || sessionAppliesToCategory(session, category))
+  );
 }
 
 export async function getAttendanceSeasonOptionsForReportRange(
@@ -139,6 +157,7 @@ export async function getAttendanceSeasonOptionsForReportRange(
         sessionsByType.set(session.sessionType, {
           sessionType: session.sessionType,
           weekdays: [],
+          categories: [],
           sortOrder: session.sortOrder || SESSION_SORT_ORDER[session.sessionType],
         });
       }
@@ -189,9 +208,15 @@ export function validateAttendanceSeasonPayload(
     const weekdays = Array.isArray(session.weekdays)
       ? session.weekdays.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
       : [];
+    // Pesas no se asigna por categoría: tiene su propia pantalla con grupos.
+    const categories =
+      session.sessionType === "PESAS" || !Array.isArray(session.categories)
+        ? []
+        : Array.from(new Set(session.categories.filter((c) => VALID_CATEGORIES.includes(c))));
     normalized.push({
       sessionType: session.sessionType,
       weekdays: Array.from(new Set(weekdays)),
+      categories,
       sortOrder: session.sortOrder || SESSION_SORT_ORDER[session.sessionType],
     });
   }

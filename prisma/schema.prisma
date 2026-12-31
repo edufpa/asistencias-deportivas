@@ -281,6 +281,8 @@ model AttendanceSeasonPeriodSession {
   periodId    String
   sessionType SessionType
   weekdays    Int[]       @default([])
+  // Categorías a las que aplica este turno. Vacío = todas.
+  categories  Category[]  @default([])
   sortOrder   Int         @default(0)
 
   period AttendanceSeasonPeriod @relation(fields: [periodId], references: [id], onDelete: Cascade)

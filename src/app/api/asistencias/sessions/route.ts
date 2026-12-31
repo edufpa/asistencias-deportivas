@@ -50,7 +50,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Fecha inválida" }, { status: 400 });
   }
 
-  const enabled = await isSessionTypeEnabledForDate(String(sessionDate), sessionType as SessionType);
+  const enabled = await isSessionTypeEnabledForDate(
+    String(sessionDate),
+    sessionType as SessionType,
+    category as Category
+  );
   if (!enabled) {
     return NextResponse.json(
       { error: "Ese entrenamiento no está habilitado en la temporada para esta fecha" },

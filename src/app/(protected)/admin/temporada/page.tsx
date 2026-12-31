@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import type { SessionType } from "@prisma/client";
+import type { Category, SessionType } from "@prisma/client";
 import { CalendarRange, Pencil, Trash2 } from "lucide-react";
 import { RoleGate } from "@/components/RoleGate";
 import { Badge } from "@/components/ui/badge";
@@ -19,6 +19,7 @@ import {
   PageShell,
 } from "@/components/layout";
 import { canAccessAdminPanel } from "@/lib/permissions";
+import { CATEGORIES, CATEGORY_LABELS } from "@/lib/player";
 import {
   buildSeasonSessionOptions,
   describeWeekdays,
@@ -27,7 +28,10 @@ import {
   type AttendanceSeasonPeriodDto,
 } from "@/lib/attendanceSeasonShared";
 
-type SessionDraft = Record<SessionType, { enabled: boolean; weekdays: number[] }>;
+type SessionDraft = Record<
+  SessionType,
+  { enabled: boolean; weekdays: number[]; categories: Category[] }
+>;
 type FormState = {
   id: string | null;
   name: string;
@@ -54,9 +58,9 @@ function emptyForm(): FormState {
     startDate: today,
     endDate: today,
     sessions: {
-      TURNO_MANANA: { enabled: true, weekdays: [] },
-      TURNO_TARDE: { enabled: true, weekdays: [] },
-      PESAS: { enabled: true, weekdays: [] },
+      TURNO_MANANA: { enabled: true, weekdays: [], categories: [] },
+      TURNO_TARDE: { enabled: true, weekdays: [], categories: [] },
+      PESAS: { enabled: true, weekdays: [], categories: [] },
     },
   };
 }
@@ -72,6 +76,7 @@ function formFromPeriod(period: AttendanceSeasonPeriodDto): FormState {
     form.sessions[choice.value] = {
       enabled: Boolean(session),
       weekdays: session?.weekdays ?? [],
+      categories: session?.categories ?? [],
     };
   }
   return form;
@@ -86,16 +91,25 @@ function payloadFromForm(form: FormState) {
       (choice) => ({
         sessionType: choice.value,
         weekdays: form.sessions[choice.value].weekdays,
+        categories: form.sessions[choice.value].categories,
         sortOrder: SESSION_SORT_ORDER[choice.value],
       })
     ),
   };
 }
 
+function describeCategories(categories: Category[]) {
+  if (categories.length === 0) return "Todas las categorías";
+  return CATEGORIES.filter((c) => categories.includes(c))
+    .map((c) => CATEGORY_LABELS[c])
+    .join(", ");
+}
+
 function periodSessionLabels(period: AttendanceSeasonPeriodDto) {
   return buildSeasonSessionOptions(period.sessions).map((session) => ({
     ...session,
     weekdayText: describeWeekdays(session.weekdays),
+    categoryText: describeCategories(session.categories ?? []),
   }));
 }
 
@@ -137,7 +151,7 @@ function TemporadaAdminContent() {
 
   function updateSession(
     sessionType: SessionType,
-    next: Partial<{ enabled: boolean; weekdays: number[] }>
+    next: Partial<{ enabled: boolean; weekdays: number[]; categories: Category[] }>
   ) {
     setForm((prev) => ({
       ...prev,
@@ -154,6 +168,14 @@ function TemporadaAdminContent() {
       ? current.filter((d) => d !== weekday)
       : [...current, weekday];
     updateSession(sessionType, { weekdays: next });
+  }
+
+  function toggleCategory(sessionType: SessionType, category: Category) {
+    const current = form.sessions[sessionType].categories;
+    const next = current.includes(category)
+      ? current.filter((c) => c !== category)
+      : [...current, category];
+    updateSession(sessionType, { categories: next });
   }
 
   async function handleSave() {
@@ -194,7 +216,9 @@ function TemporadaAdminContent() {
         <CardContent className="py-4 text-sm text-muted-foreground">
           Si un día tiene un solo turno de piscina, se mostrará como <strong>Piscina</strong>.
           Si tiene mañana y tarde, se mostrará como <strong>Piscina 1</strong> y{" "}
-          <strong>Piscina 2</strong>. Los reportes pueden elegir estos periodos directamente.
+          <strong>Piscina 2</strong>. Cada turno puede asignarse solo a ciertas categorías (por ejemplo,
+          mañana y tarde para Sub-14, Sub-16 y Sub-18, y un solo turno para Sub-12 y Open). Sin categorías
+          marcadas, el turno aplica a todas. Los reportes pueden elegir estos periodos directamente.
         </CardContent>
       </Card>
 
@@ -237,6 +261,9 @@ function TemporadaAdminContent() {
                     <Badge key={session.value} variant="secondary" className="gap-1">
                       {session.label}
                       <span className="text-muted-foreground">· {session.weekdayText}</span>
+                      {session.value !== "PESAS" && (
+                        <span className="text-muted-foreground">· {session.categoryText}</span>
+                      )}
                     </Badge>
                   ))}
                 </div>
@@ -318,6 +345,25 @@ function TemporadaAdminContent() {
                             onClick={() => toggleWeekday(choice.value, day.value)}
                           >
                             {day.short}
+                          </FilterChip>
+                        ))}
+                      </FilterChipGroup>
+                    )}
+                    {session.enabled && choice.value !== "PESAS" && (
+                      <FilterChipGroup label="Categorías" className="mt-3">
+                        <FilterChip
+                          active={session.categories.length === 0}
+                          onClick={() => updateSession(choice.value, { categories: [] })}
+                        >
+                          Todas
+                        </FilterChip>
+                        {CATEGORIES.map((category) => (
+                          <FilterChip
+                            key={category}
+                            active={session.categories.includes(category)}
+                            onClick={() => toggleCategory(choice.value, category)}
+                          >
+                            {CATEGORY_LABELS[category]}
                           </FilterChip>
                         ))}
                       </FilterChipGroup>

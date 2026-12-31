@@ -1,10 +1,12 @@
-import type { SessionType } from "@prisma/client";
+import type { Category, SessionType } from "@prisma/client";
 
 export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
 export type SeasonSessionConfig = {
   sessionType: SessionType;
   weekdays: number[];
+  /** Categorías a las que aplica el turno. Vacío = todas. */
+  categories: Category[];
   sortOrder: number;
 };
 
@@ -13,6 +15,7 @@ export type SeasonSessionOption = {
   label: string;
   short: string;
   weekdays: number[];
+  categories?: Category[];
   sortOrder: number;
 };
 
@@ -65,6 +68,14 @@ export function sessionRunsOnWeekday(
   return session.weekdays.length === 0 || session.weekdays.includes(weekday);
 }
 
+/** Un turno sin categorías aplica a todas. */
+export function sessionAppliesToCategory(
+  session: { categories?: Category[] },
+  category: Category
+): boolean {
+  return !session.categories || session.categories.length === 0 || session.categories.includes(category);
+}
+
 export function buildSeasonSessionOptions(
   sessions: SeasonSessionConfig[]
 ): SeasonSessionOption[] {
@@ -77,7 +88,7 @@ export function buildSeasonSessionOptions(
 
   return ordered.map((session) => {
     if (session.sessionType === "PESAS") {
-      return { value: "PESAS", label: "Pesas", short: "Pesas", weekdays: session.weekdays, sortOrder: session.sortOrder };
+      return { value: "PESAS", label: "Pesas", short: "Pesas", weekdays: session.weekdays, categories: session.categories, sortOrder: session.sortOrder };
     }
 
     if (poolCount <= 1) {
@@ -86,6 +97,7 @@ export function buildSeasonSessionOptions(
         label: "Piscina",
         short: "Piscina",
         weekdays: session.weekdays,
+        categories: session.categories,
         sortOrder: session.sortOrder,
       };
     }
@@ -96,6 +108,7 @@ export function buildSeasonSessionOptions(
       label,
       short: label,
       weekdays: session.weekdays,
+      categories: session.categories,
       sortOrder: session.sortOrder,
     };
   });
@@ -103,9 +116,9 @@ export function buildSeasonSessionOptions(
 
 export function fallbackSeasonSessionOptions(includePesas = true): SeasonSessionOption[] {
   const sessions: SeasonSessionConfig[] = [
-    { sessionType: "TURNO_MANANA", weekdays: [], sortOrder: 1 },
-    { sessionType: "TURNO_TARDE", weekdays: [], sortOrder: 2 },
-    ...(includePesas ? [{ sessionType: "PESAS" as const, weekdays: [], sortOrder: 3 }] : []),
+    { sessionType: "TURNO_MANANA", weekdays: [], categories: [], sortOrder: 1 },
+    { sessionType: "TURNO_TARDE", weekdays: [], categories: [], sortOrder: 2 },
+    ...(includePesas ? [{ sessionType: "PESAS" as const, weekdays: [], categories: [], sortOrder: 3 }] : []),
   ];
   return buildSeasonSessionOptions(sessions);
 }
