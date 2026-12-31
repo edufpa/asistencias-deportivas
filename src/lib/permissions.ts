@@ -14,9 +14,10 @@ export function isPesasAttendanceCoach(email: string | null | undefined): boolea
   return normalizeEmail(email) === PESAS_ATTENDANCE_EMAIL;
 }
 
-/** Acceso directo a /asistencias/pesas (sin enlace en menú). */
+/** Pantalla /asistencias/pesas: todos los entrenadores, el entrenador de pesas y el editor de comisión. */
 export function canAccessPesasAttendancePage(role: AppRole, email?: string | null): boolean {
   if (!canAccessAsistenciasSheet(role)) return false;
+  if (role === "COACH") return true;
   if (isPesasAttendanceCoach(email)) return true;
   return canComisionEditAttendanceAndScores(email);
 }
@@ -172,6 +173,9 @@ export function navLinksForRole(role: AppRole, email?: string | null): NavLink[]
       href: usesPesasAttendanceDedicatedUx(email) ? "/asistencias/pesas" : "/asistencias",
       label: usesPesasAttendanceDedicatedUx(email) ? "Asistencia Pesas" : "Asistencia",
     });
+  }
+  if (role === "COACH" && !usesPesasAttendanceDedicatedUx(email)) {
+    links.push({ href: "/asistencias/pesas", label: "Asistencia Pesas" });
   }
   if (canAccessReportes(role) && !usesPesasAttendanceDedicatedUx(email)) {
     links.push({ href: "/reportes", label: "Reporte Asistencias" });
