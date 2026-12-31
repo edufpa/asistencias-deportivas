@@ -14,10 +14,10 @@ export function normalizeEmail(email: string | null | undefined): string {
   return (email ?? "").trim().toLowerCase();
 }
 
-/** Pantalla /asistencias/pesas: todos los entrenadores, el entrenador de pesas y el editor de comisión. */
+/** Pantalla /asistencias/pesas: Owner, Super Admin, entrenadores, preparador físico y el editor de comisión. */
 export function canAccessPesasAttendancePage(role: AppRole, email?: string | null): boolean {
   if (!canAccessAsistenciasSheet(role)) return false;
-  if (role === "COACH" || role === "PREPARADOR_FISICO") return true;
+  if (isSuperAdminLike(role) || role === "COACH" || role === "PREPARADOR_FISICO") return true;
   return canComisionEditAttendanceAndScores(email);
 }
 
@@ -196,7 +196,10 @@ export function navLinksForRole(role: AppRole, email?: string | null): NavLink[]
       label: usesPesasAttendanceDedicatedUx(email, role) ? "Asistencia Pesas" : "Asistencia Piscina",
     });
   }
-  if (role === "COACH" && !usesPesasAttendanceDedicatedUx(email, role)) {
+  if (
+    !usesPesasAttendanceDedicatedUx(email, role) &&
+    canAccessPesasAttendancePage(role, email)
+  ) {
     links.push({ href: "/asistencias/pesas", label: "Asistencia Pesas" });
   }
   if (canAccessReportes(role) && !usesPesasAttendanceDedicatedUx(email, role)) {
