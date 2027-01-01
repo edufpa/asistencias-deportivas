@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   buildMonthly,
+  buildTestEvolution,
+  type TestEvaluationRow,
   buildWeekly,
   mondayOf,
   monthToSummarize,
@@ -130,5 +132,45 @@ describe("quien no asistió ni figura registrado", () => {
     const data = buildWeekly(withInferredAbsences([], player, sessions), "2027-01-17");
     const { html } = renderWeeklyEmail({ parentName: "Ana", child: { name: "Luis Ejemplo", categoryLabel: "Sub 14" }, data, appUrl: "https://x.test" });
     assert.match(html, /0%/);
+  });
+});
+
+describe("evolución en tests (resumen mensual)", () => {
+  const ev = (testId: string, date: string, value: number, higherIsBetter = true): TestEvaluationRow => ({
+    testId, testName: testId === "s" ? "Sentadilla" : "50 m libre", unit: testId === "s" ? "kg" : "seg", higherIsBetter, date, value,
+  });
+  const evals = [
+    ev("s", "2026-12-10", 60), ev("s", "2027-01-20", 70),
+    ev("n", "2026-12-12", 32.5, false), ev("n", "2027-01-22", 31.9, false),
+    ev("x", "2026-11-05", 10),
+  ];
+
+  it("solo aparecen los tests medidos en el mes", () => {
+    assert.deepEqual(buildTestEvolution(evals, "2027-01").map((t) => t.testName), ["50 m libre", "Sentadilla"]);
+  });
+
+  it("mejora según el tipo de test: más fuerza es mejor, menos tiempo es mejor", () => {
+    const t = Object.fromEntries(buildTestEvolution(evals, "2027-01").map((x) => [x.testName, x]));
+    assert.equal(t["Sentadilla"].change, 10);
+    assert.equal(t["Sentadilla"].improved, true);
+    assert.equal(t["50 m libre"].change, -0.6);
+    assert.equal(t["50 m libre"].improved, true);
+  });
+
+  it("primera medición no compara", () => {
+    const t = buildTestEvolution([ev("s", "2027-01-05", 55)], "2027-01")[0];
+    assert.equal(t.previous, null);
+    assert.equal(t.improved, null);
+  });
+
+  it("sin tests medidos no hay sección; con tests el correo la muestra", () => {
+    assert.equal(buildTestEvolution([], "2027-01").length, 0);
+    const html = renderMonthlyEmail({
+      parentName: "Ana", child: { name: "Luis Ejemplo", categoryLabel: "Sub 14" },
+      data: buildMonthly([], "2027-01"), tests: buildTestEvolution(evals, "2027-01"), appUrl: "https://x.test",
+    }).html;
+    assert.match(html, /Evolución en tests/);
+    assert.match(html, /Sentadilla/);
+    assert.ok(!/Semana por semana/.test(html));
   });
 });
