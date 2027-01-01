@@ -1,0 +1,7 @@
+{
+  "crons": [
+    { "path": "/api/cron/attendance-alerts", "schedule": "30 13 * * *" },
+    { "path": "/api/cron/weekly-summary", "schedule": "0 17 * * 0" },
+    { "path": "/api/cron/monthly-summary", "schedule": "0 23 1 * *" }
+  ]
+}

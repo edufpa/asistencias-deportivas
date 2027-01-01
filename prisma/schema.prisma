@@ -465,6 +465,27 @@ enum MatchType {
 
 // ─── LOGS DE ACTIVIDAD ────────────────────────────────────────────────────────
 
+// Evita enviar dos veces el aviso de "sin asistencia registrada" para la misma fecha.
+model AttendanceAlertLog {
+  date       String   @id
+  sentAt     DateTime @default(now())
+  recipients Int
+
+  @@map("attendance_alert_logs")
+}
+
+// Resúmenes semanales/mensuales ya enviados (evita duplicados si el cron se repite).
+model SummaryEmailLog {
+  kind     String
+  period   String
+  userId   String
+  playerId String
+  sentAt   DateTime @default(now())
+
+  @@id([kind, period, userId, playerId])
+  @@map("summary_email_logs")
+}
+
 model ActivityLog {
   id        String   @id @default(cuid())
   action    String   // e.g. PLAYER_CREATED, CONV_CREATED, PLAYER_CUT, ATTENDANCE_SAVED
