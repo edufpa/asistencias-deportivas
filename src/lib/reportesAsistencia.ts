@@ -5,7 +5,7 @@ import { resolveSeasonReportDateRange } from "@/lib/attendanceSeason";
 import type { SeasonSessionOption } from "@/lib/attendanceSeasonShared";
 import type { Category, SessionType } from "@prisma/client";
 
-export const REPORT_PRESET_PERIODS = new Set([7, 15, 30, 90, 180, 364]);
+export const REPORT_PRESET_PERIODS = new Set([7, 15, 30, 90, 180, 364, 365]);
 
 export function parseReportDateOnly(value: string | null): Date | null {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
@@ -30,6 +30,9 @@ export async function resolveReportDateRange(searchParams: URLSearchParams): Pro
     if (to) to.setUTCHours(23, 59, 59, 999);
     return { from, to };
   }
+
+  // Todo el historial, sin límite de fechas.
+  if (period === "all") return { from: null, to: null };
 
   const days = period ? parseInt(period, 10) : 30;
   if (!REPORT_PRESET_PERIODS.has(days)) {

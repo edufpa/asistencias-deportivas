@@ -1,4 +1,4 @@
-import type { MonthlyData, WeeklyData } from "@/lib/parentSummaryData";
+import type { MonthlyData, TestEvolution, WeeklyData } from "@/lib/parentSummaryData";
 
 export type SummaryChild = { name: string; categoryLabel: string };
 
@@ -100,7 +100,25 @@ ${d.rows.filter((r) => r.attended + r.absent > 0).map((r) => `<tr style="border-
   };
 }
 
-export function renderMonthlyEmail(a: { parentName: string; child: SummaryChild; data: MonthlyData; appUrl: string }): { subject: string; html: string } {
+function fmtNum(n: number): string {
+  return String(Math.round(n * 100) / 100).replace(".", ",");
+}
+
+function testsSection(tests: TestEvolution[]): string {
+  if (tests.length === 0) return "";
+  const rows = tests.map((t) => {
+    const color = t.improved === true ? "#047857" : t.improved === false ? "#b91c1c" : "#64748b";
+    const arrow = t.improved === true ? "▲ mejoró" : t.improved === false ? "▼ bajó" : t.change === null ? "primera medición" : "= igual";
+    const change = t.change === null ? "" : ` (${t.change > 0 ? "+" : ""}${fmtNum(t.change)} ${escapeHtml(t.unit)})`;
+    return `<tr style="border-bottom:1px solid #e2e8f0;"><td style="padding:9px 10px;">${escapeHtml(t.testName)}</td><td style="padding:9px 10px;" align="center">${t.previous === null ? "–" : `${fmtNum(t.previous)} ${escapeHtml(t.unit)}`}</td><td style="padding:9px 10px;font-weight:700;" align="center">${fmtNum(t.current)} ${escapeHtml(t.unit)}</td><td style="padding:9px 10px;color:${color};font-weight:700;" align="right">${arrow}${change}</td></tr>`;
+  }).join("\n");
+  return `<tr><td style="padding:18px 28px 0;"><div style="font-size:14px;font-weight:700;margin-bottom:8px;">Evolución en tests</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;border-collapse:collapse;">
+<tr style="background:#f8fafc;color:#475569;"><td style="padding:8px 10px;">Test</td><td style="padding:8px 10px;" align="center">Antes</td><td style="padding:8px 10px;" align="center">Ahora</td><td style="padding:8px 10px;" align="right">Evolución</td></tr>
+${rows}</table></td></tr>`;
+}
+
+export function renderMonthlyEmail(a: { parentName: string; child: SummaryChild; data: MonthlyData; tests?: TestEvolution[]; appUrl: string }): { subject: string; html: string } {
   const { data: d, child } = a;
   const typeTable = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;border-collapse:collapse;">
 <tr style="background:#f8fafc;color:#475569;"><td style="padding:8px 10px;">Entrenamiento</td><td style="padding:8px 10px;" align="center">Asistió</td><td style="padding:8px 10px;" align="center">Faltó</td><td style="padding:8px 10px;" align="right">%</td></tr>
@@ -113,15 +131,16 @@ ${d.byType.map((r) => `<tr style="border-bottom:1px solid #e2e8f0;"><td style="p
   }).join("\n");
 
   const body = [
-    greeting(a.parentName, child, `Este fue el balance de asistencia de {child} durante ${monthName(d.month)}.`),
-    hero(`Asistencia de ${MONTHS[Number(d.month.slice(5)) - 1]}`, d.pct, `asistió a <strong>${d.attended}</strong> de <strong>${d.total}</strong> entrenamientos · <strong>${d.absent}</strong> falta${d.absent === 1 ? "" : "s"}`, delta(d.pct, d.prevPct, "el mes anterior")),
-    `<tr><td style="padding:6px 28px 0;"><div style="font-size:14px;font-weight:700;margin-bottom:8px;">Detalle por entrenamiento</div>${typeTable}</td></tr>`,
-    `<tr><td style="padding:18px 28px 0;"><div style="font-size:14px;font-weight:700;margin-bottom:8px;">Semana por semana</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${weeks}</table></td></tr>`,
+    greeting(a.parentName, child, `Este fue el balance de {child} durante ${monthName(d.month)}.`),
+    d.total === 0 ? "" : hero(`Asistencia de ${MONTHS[Number(d.month.slice(5)) - 1]}`, d.pct, `asistió a <strong>${d.attended}</strong> de <strong>${d.total}</strong> entrenamientos · <strong>${d.absent}</strong> falta${d.absent === 1 ? "" : "s"}`, delta(d.pct, d.prevPct, "el mes anterior")),
+    d.total === 0 ? "" : `<tr><td style="padding:6px 28px 0;"><div style="font-size:14px;font-weight:700;margin-bottom:8px;">Detalle por entrenamiento</div>${typeTable}</td></tr>`,
+    d.total > 0 ? `<tr><td style="padding:18px 28px 0;"><div style="font-size:14px;font-weight:700;margin-bottom:8px;">Semana por semana</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${weeks}</table></td></tr>` : "",
+    testsSection(a.tests ?? []),
     button(`${a.appUrl}/mi-perfil`, `Ver ficha de ${child.name.split(" ")[0]}`),
   ].join("\n");
 
   return {
-    subject: `Resumen de ${MONTHS[Number(d.month.slice(5)) - 1]} de ${child.name}: ${d.pct === null ? "sin entrenamientos" : `${d.pct}% de asistencia`}`,
+    subject: `Resumen de ${MONTHS[Number(d.month.slice(5)) - 1]} de ${child.name}: ${d.pct === null ? "evolución en tests" : `${d.pct}% de asistencia`}`,
     html: shell({
       title: "Resumen mensual",
       subtitle: monthName(d.month).replace(/^./, (c) => c.toUpperCase()),

@@ -40,7 +40,7 @@ import {
 
 type PeriodPreset = string;
 
-const PERIOD_PRESETS = new Set(["7", "15", "30", "90", "180", "364", "custom"]);
+const PERIOD_PRESETS = new Set(["7", "15", "30", "90", "180", "364", "365", "all", "custom"]);
 
 function parseReportFilters(searchParams: URLSearchParams) {
   const categoryParam = searchParams.get("category");
@@ -75,6 +75,8 @@ const PERIOD_OPTIONS: { value: PeriodPreset; label: string }[] = [
   { value: "90", label: "90 días" },
   { value: "180", label: "180 días" },
   { value: "364", label: "364 días" },
+  { value: "365", label: "365 días" },
+  { value: "all", label: "Todo el historial" },
   { value: "custom", label: "Personalizado" },
 ];
 

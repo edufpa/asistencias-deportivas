@@ -7,6 +7,8 @@ import { CATEGORY_LABELS, resolvePlayerCategory } from "@/lib/player";
 import {
   addDays,
   buildMonthly,
+  buildTestEvolution,
+  type TestEvaluationRow,
   buildWeekly,
   mondayOf,
   monthBounds,
@@ -103,13 +105,43 @@ async function loadRecords(players: PlayerForSummary[], from: string, to: string
   return byPlayer;
 }
 
-function render(kind: SummaryKind, period: string, parentName: string, child: SummaryChild, records: SummaryRecord[], appUrl: string) {
+/** Mediciones de tests hasta el fin del mes (para ver la evolución). */
+async function loadTestEvaluations(playerIds: string[], month: string) {
+  const { to } = monthBounds(month);
+  const rows = await prisma.testEvaluation.findMany({
+    where: { playerId: { in: playerIds }, evalDate: { lte: new Date(`${to}T00:00:00.000Z`) } },
+    select: {
+      playerId: true,
+      value: true,
+      evalDate: true,
+      test: { select: { id: true, name: true, unit: true, higherIsBetter: true } },
+    },
+  });
+  const byPlayer = new Map<string, TestEvaluationRow[]>();
+  for (const r of rows) {
+    const list = byPlayer.get(r.playerId) ?? [];
+    list.push({
+      testId: r.test.id,
+      testName: r.test.name,
+      unit: r.test.unit,
+      higherIsBetter: r.test.higherIsBetter,
+      date: r.evalDate.toISOString().slice(0, 10),
+      value: r.value,
+    });
+    byPlayer.set(r.playerId, list);
+  }
+  return byPlayer;
+}
+
+function render(kind: SummaryKind, period: string, parentName: string, child: SummaryChild, records: SummaryRecord[], appUrl: string, tests: TestEvaluationRow[] = []) {
   if (kind === "weekly") {
     const data = buildWeekly(records, period);
     return { empty: data.total === 0, ...renderWeeklyEmail({ parentName, child, data, appUrl }) };
   }
   const data = buildMonthly(records, period);
-  return { empty: data.total === 0, ...renderMonthlyEmail({ parentName, child, data, appUrl }) };
+  const evolution = buildTestEvolution(tests, period);
+  // El resumen mensual sale si hubo asistencia o si se midió algún test en el mes.
+  return { empty: data.total === 0 && evolution.length === 0, ...renderMonthlyEmail({ parentName, child, data, tests: evolution, appUrl }) };
 }
 
 export type SummaryRunResult = {
@@ -157,6 +189,10 @@ export async function runParentSummary(
   const records = activePlayers.size
     ? await loadRecords(Array.from(activePlayers.values()), from, to, Number(period.slice(0, 4)))
     : new Map<string, SummaryRecord[]>();
+  const testsByPlayer =
+    kind === "monthly" && activePlayers.size
+      ? await loadTestEvaluations(Array.from(activePlayers.keys()), period)
+      : new Map<string, TestEvaluationRow[]>();
   const logged = await prisma.summaryEmailLog.findMany({ where: { kind, period: periodKey } });
   const done = new Set(logged.map((l) => `${l.userId}:${l.playerId}`));
 
@@ -169,7 +205,7 @@ export async function runParentSummary(
       if (player.playerStatus !== "ACTIVE") continue;
       const recs = records.get(player.id) ?? [];
       const parentName = (user.name ?? "").trim().split(/\s+/)[0] || "familia";
-      const mail = render(kind, period, parentName, childOf(player, year), recs, options.appUrl);
+      const mail = render(kind, period, parentName, childOf(player, year), recs, options.appUrl, testsByPlayer.get(player.id));
       if (mail.empty) continue;
       result.withData++;
       if (done.has(`${user.id}:${player.id}`)) { result.alreadySent++; continue; }
@@ -210,7 +246,8 @@ export async function sendSummaryTest(
   const full = await prisma.player.findUnique({ where: { id }, select: { gender: true } });
   const recs =
     (await loadRecords([{ ...player, gender: full?.gender ?? "MALE" }], from, end, Number(period.slice(0, 4)))).get(id) ?? [];
-  const mail = render(kind, period, "familia", childOf(player, Number(period.slice(0, 4))), recs, appUrl);
+  const tests = kind === "monthly" ? ((await loadTestEvaluations([id], period)).get(id) ?? []) : [];
+  const mail = render(kind, period, "familia", childOf(player, Number(period.slice(0, 4))), recs, appUrl, tests);
   if (mail.empty) return { ok: false, reason: "Ese jugador no tiene asistencias en el periodo" };
   const res = await sendHtmlEmail(to, `[PRUEBA] ${mail.subject}`, mail.html);
   return res.sent ? { ok: true, player: `${player.firstName} ${player.paternalLastName}` } : { ok: false, reason: res.reason };

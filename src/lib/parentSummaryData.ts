@@ -184,3 +184,57 @@ export function withInferredAbsences(
   }
   return [...actual, ...extra];
 }
+
+export type TestEvaluationRow = {
+  testId: string;
+  testName: string;
+  unit: string;
+  higherIsBetter: boolean;
+  date: string;
+  value: number;
+};
+
+export type TestEvolution = {
+  testName: string;
+  unit: string;
+  current: number;
+  currentDate: string;
+  previous: number | null;
+  /** Variación (current - previous); null si es la primera medición. */
+  change: number | null;
+  /** true = mejoró, false = empeoró, null = igual o sin comparación. */
+  improved: boolean | null;
+};
+
+/**
+ * Tests medidos en el mes: última medición del mes frente a la anterior (del mes o previa).
+ * Si un test no se midió en el mes, no aparece.
+ */
+export function buildTestEvolution(evals: TestEvaluationRow[], month: string): TestEvolution[] {
+  const { from, to } = monthBounds(month);
+  const byTest = new Map<string, TestEvaluationRow[]>();
+  for (const e of evals) {
+    if (e.date > to) continue;
+    (byTest.get(e.testId) ?? byTest.set(e.testId, []).get(e.testId)!).push(e);
+  }
+  const out: TestEvolution[] = [];
+  for (const list of byTest.values()) {
+    const sorted = [...list].sort((a, b) => a.date.localeCompare(b.date));
+    const inMonth = sorted.filter((e) => e.date >= from);
+    if (inMonth.length === 0) continue;
+    const current = inMonth[inMonth.length - 1];
+    const before = sorted.filter((e) => e !== current && e.date <= current.date);
+    const previous = before.length ? before[before.length - 1] : null;
+    const change = previous ? Math.round((current.value - previous.value) * 100) / 100 : null;
+    out.push({
+      testName: current.testName,
+      unit: current.unit,
+      current: current.value,
+      currentDate: current.date,
+      previous: previous ? previous.value : null,
+      change,
+      improved: change === null || change === 0 ? null : (change > 0) === current.higherIsBetter,
+    });
+  }
+  return out.sort((a, b) => a.testName.localeCompare(b.testName));
+}
