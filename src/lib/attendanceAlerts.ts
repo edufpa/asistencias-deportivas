@@ -23,12 +23,21 @@ function dateLabel(date: string): string {
   }).format(new Date(`${date}T00:00:00.000Z`));
 }
 
+/** Primer día (hora de Lima) en que se envían avisos reales: miércoles 6 de enero de 2027. */
+export const ATTENDANCE_ALERT_START_DATE = "2027-01-06";
+
+export function alertStartDate(): string {
+  const custom = process.env.ATTENDANCE_ALERT_START_DATE?.trim();
+  return custom && /^\d{4}-\d{2}-\d{2}$/.test(custom) ? custom : ATTENDANCE_ALERT_START_DATE;
+}
+
 export type AttendanceAlertResult = {
   date: string;
   status:
     | "ok" // hubo asistencia registrada
     | "no_training" // ese día no hay entrenamiento según la temporada
     | "already_sent"
+    | "not_started" // todavía no llega la fecha de inicio de los avisos
     | "would_send" // simulación
     | "sent"
     | "email_not_configured"
@@ -74,6 +83,7 @@ export async function checkMissingAttendance(
   const recipients = await alertRecipients();
   if (recipients.length === 0) return { date, status: "no_recipients" };
   if (!options.send) return { date, status: "would_send", recipients };
+  if (limaDateOnly() < alertStartDate()) return { date, status: "not_started", recipients };
 
   const result = await sendMissingAttendanceEmail(recipients, dateLabel(date), options.appUrl);
   if (!result.sent) {
